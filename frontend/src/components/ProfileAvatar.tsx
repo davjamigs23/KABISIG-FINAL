@@ -1,16 +1,41 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { User } from 'lucide-react';
 
 interface ProfileAvatarProps {
   name?: string;
   src?: string;
+  fallbackSrc?: string;
+  objectFit?: 'cover' | 'contain';
   className?: string;
   alt?: string;
 }
 
-export default function ProfileAvatar({ name, src, className = 'h-10 w-10', alt }: ProfileAvatarProps) {
-  if (src) {
-    return <img src={src} alt={alt || `${name || 'User'} profile`} className={`${className} object-cover`} />;
+export default function ProfileAvatar({
+  name,
+  src,
+  fallbackSrc,
+  objectFit = 'cover',
+  className = 'h-10 w-10',
+  alt,
+}: ProfileAvatarProps) {
+  const [activeSrc, setActiveSrc] = useState(src);
+
+  useEffect(() => {
+    setActiveSrc(src);
+  }, [src]);
+
+  if (activeSrc) {
+    return (
+      <img
+        src={activeSrc}
+        alt={alt || `${name || 'User'} profile`}
+        className={`${className} ${objectFit === 'contain' ? 'object-contain' : 'object-cover'}`}
+        onError={() => {
+          if (fallbackSrc && activeSrc !== fallbackSrc) setActiveSrc(fallbackSrc);
+          else setActiveSrc(undefined);
+        }}
+      />
+    );
   }
 
   return (

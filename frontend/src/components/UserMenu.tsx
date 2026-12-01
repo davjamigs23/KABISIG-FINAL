@@ -5,11 +5,22 @@ interface UserMenuProps {
   userName: string;
   role: string;
   avatarUrl?: string;
+  avatarFallbackUrl?: string;
+  avatarObjectFit?: 'cover' | 'contain';
+  lockAvatar?: boolean;
   onLogout?: () => void;
   onNavigateProfile?: () => void;
 }
 
-export function UserMenu({ userName, role, avatarUrl, onNavigateProfile }: UserMenuProps) {
+export function UserMenu({
+  userName,
+  role,
+  avatarUrl,
+  avatarFallbackUrl,
+  avatarObjectFit,
+  lockAvatar = false,
+  onNavigateProfile,
+}: UserMenuProps) {
   const [activeAvatarUrl, setActiveAvatarUrl] = useState(avatarUrl);
 
   useEffect(() => {
@@ -19,11 +30,11 @@ export function UserMenu({ userName, role, avatarUrl, onNavigateProfile }: UserM
   useEffect(() => {
     const handleAvatarUpdated = (event: Event) => {
       const updatedUrl = (event as CustomEvent<{ avatar_url?: string }>).detail?.avatar_url;
-      if (updatedUrl) setActiveAvatarUrl(updatedUrl);
+      if (!lockAvatar && updatedUrl) setActiveAvatarUrl(updatedUrl);
     };
     window.addEventListener('kabisig:avatar-updated', handleAvatarUpdated);
     return () => window.removeEventListener('kabisig:avatar-updated', handleAvatarUpdated);
-  }, []);
+  }, [lockAvatar]);
 
   const handleClick = () => {
     if (onNavigateProfile) {
@@ -43,6 +54,8 @@ export function UserMenu({ userName, role, avatarUrl, onNavigateProfile }: UserM
         <ProfileAvatar
           name={userName}
           src={activeAvatarUrl}
+          fallbackSrc={avatarFallbackUrl}
+          objectFit={avatarObjectFit}
           alt={userName}
           className={`w-10 h-10 rounded-full border border-slate-100 transition-all ${
             onNavigateProfile ? 'group-hover:border-[#091d64] group-hover:scale-105' : ''

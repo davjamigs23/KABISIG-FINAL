@@ -181,6 +181,8 @@ export default function SuperAdminPages({
   };
   
   const [currentUser, setCurrentUser] = useState<any>(null);
+  const isSuperAdminUser = Number(currentUser?.role_id) === 1;
+  const [federationLogoFailed, setFederationLogoFailed] = useState(false);
   
   useEffect(() => {
     const handleFocus = () => {
@@ -1526,9 +1528,18 @@ useEffect(() => {
       <div className="lg:hidden bg-[#091d64]/95 backdrop-blur-md text-white px-4 py-2 flex justify-between items-center sticky top-0 z-50 shadow-sm border-b border-white/10 h-14">
         <div className="flex items-center gap-2">
           <div className="h-10 px-1.5 rounded-lg bg-white shadow-md ring-1 ring-white/30 flex items-center justify-center overflow-hidden flex-shrink-0">
-            <img src="/images/Kabisig_logo.png" alt="KABISIG" className="h-9 w-auto object-contain" />
+            <img
+              src={isSuperAdminUser && !federationLogoFailed ? '/logos/skfederation_logo.png' : '/images/Kabisig_logo.png'}
+              alt={isSuperAdminUser && !federationLogoFailed ? 'SK Federation' : 'KABISIG'}
+              className="h-9 w-9 rounded-full bg-white object-contain"
+              onError={() => {
+                if (isSuperAdminUser && !federationLogoFailed) setFederationLogoFailed(true);
+              }}
+            />
           </div>
-          <span className="text-[10px] font-bold bg-white/10 px-2 py-0.5 rounded text-amber-300">Super Admin</span>
+          <span className="text-[10px] font-bold bg-white/10 px-2 py-0.5 rounded text-amber-300">
+            {isSuperAdminUser ? 'SK Federation President' : 'Super Admin'}
+          </span>
         </div>
         <div className="flex items-center gap-2">
             <NotificationMenu
@@ -1704,7 +1715,12 @@ useEffect(() => {
               userRole="Super Admin"
               items={notifications}
             />
-            <UserMenu avatarUrl={currentUser?.avatar_url} onNavigateProfile={() => setActiveMenu('profile')} 
+            <UserMenu
+              avatarUrl={isSuperAdminUser ? '/logos/skfederation_logo.png' : currentUser?.avatar_url}
+              avatarFallbackUrl={isSuperAdminUser ? '/images/Kabisig_logo.png' : undefined}
+              avatarObjectFit={isSuperAdminUser ? 'contain' : 'cover'}
+              lockAvatar={isSuperAdminUser}
+              onNavigateProfile={() => setActiveMenu('profile')}
               userName={formatOfficialName({ ...currentUser, full_name: currentUser?.full_name || 'Federation President', role_id: 1 })}
               role="SK Federation President"
               onLogout={onLogout}
