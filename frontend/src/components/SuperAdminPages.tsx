@@ -316,15 +316,18 @@ useEffect(() => {
       ));
       setTypoFullName([firstName, middleName, lastName, suffix].filter(Boolean).join(' ') || currentFullName);
       const accountStatus = String(user.status || '').trim().toLowerCase();
-      const isPendingInvitation = accountStatus === 'pending' || user.setup_completed === false;
-      const isActiveAndSetupComplete = accountStatus === 'active' && user.setup_completed === true;
-      setSearchBanner(
-        isPendingInvitation
-          ? { type: 'warning', text: 'Pending Invitation Found' }
-          : isActiveAndSetupComplete
+      const needsRoleSetupReview = (roleId === 2 || roleId === 3) && user.setup_completed === false;
+      const isPendingInvitation = accountStatus === 'pending' || needsRoleSetupReview;
+      const needsStatusReview = accountStatus === 'pending'
+        || accountStatus === 'inactive'
+        || needsRoleSetupReview;
+      setSearchBanner(isPendingInvitation
+        ? { type: 'warning', text: 'Pending Invitation Found' }
+        : needsStatusReview
+          ? { type: 'warning', text: 'Account status requires review.' }
+          : accountStatus === 'active'
             ? { type: 'success', text: 'User account found!' }
-            : { type: 'warning', text: 'Account status requires review.' }
-      );
+            : null);
     } catch (err: any) {
       clearTypoLookupResult();
       setSearchBanner({ type: 'error', text: err.message || 'Lookup failed.' });

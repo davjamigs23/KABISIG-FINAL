@@ -556,6 +556,7 @@ router.post('/register-youth', async (req: Request, res: Response): Promise<void
       email: normalizedEmail,
       phone: phone || null,
       status: 'pending',
+      setup_completed: true,
     },
   ]);
 
