@@ -1736,20 +1736,10 @@ function AppContent() {
           }}
           onUpdateBarangay={async (id, updated) => {
             // Only explicitly saved, supported settings are sent to the backend.
-            const configPayload: {
-              logo: string;
-              logo_url: string;
-              allocatedBudget?: number;
-              totalBudget?: number;
-            } = {
+            const configPayload = {
               logo: updated.logo_url ?? updated.logo ?? '',
               logo_url: updated.logo_url ?? updated.logo ?? '',
             };
-
-            if (typeof updated.totalBudget === 'number' && updated.totalBudget >= 0) {
-              configPayload.allocatedBudget = updated.allocatedBudget ?? updated.totalBudget;
-              configPayload.totalBudget = updated.totalBudget;
-            }
 
             const res = await kabisigApi.saveBarangayConfiguration(id, configPayload);
 

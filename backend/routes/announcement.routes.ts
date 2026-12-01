@@ -210,7 +210,7 @@ router.post(
   '/',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN'),
   async (req, res) => {
     const parsed = createSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -287,7 +287,7 @@ router.patch(
   '/:id',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN'),
   async (req, res) => {
     const idResult = z.string().uuid().safeParse(req.params.id);
     const parsed = updateSchema.safeParse(req.body);
@@ -402,7 +402,7 @@ router.delete(
   '/:id',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN'),
   async (req, res) => {
     const idResult = z.string().uuid().safeParse(req.params.id);
     if (!idResult.success) {

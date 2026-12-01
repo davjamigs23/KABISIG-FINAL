@@ -449,6 +449,13 @@ router.patch(
     const chairEmail = updates.chairperson_email || updates.chairpersonEmail;
     const phone = updates.contact;
     if (
+      admin.role_id === 1
+      && (allocatedBudget !== undefined || updates.active_fiscal_year !== undefined)
+    ) {
+      sendError(res, 'Only the Barangay Chairperson can set the total budget or fiscal year.', 403);
+      return;
+    }
+    if (
       admin.role_id === 2
       && chairEmail?.trim()
       && chairEmail.trim().toLowerCase() !== (admin.email || '').trim().toLowerCase()
@@ -514,7 +521,7 @@ router.patch(
       const budgetValues = {
         allocated_amount: allocatedBudget,
         remaining_amount: round2(allocatedBudget - previouslySpent),
-        description: `Annual budget allocation configured by SK Federation President for Brgy. ${existingBgy.name}`,
+        description: `Annual budget allocation configured by the SK Chairperson for Brgy. ${existingBgy.name}`,
         updated_at: new Date().toISOString(),
       };
       const budgetWrite = currentBudget

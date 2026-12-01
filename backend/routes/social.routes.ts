@@ -228,7 +228,7 @@ router.post(
   '/facebook/publish',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN'),
   async (req, res) => {
     const parsed = publishSchema.safeParse(req.body);
     if (!parsed.success) {

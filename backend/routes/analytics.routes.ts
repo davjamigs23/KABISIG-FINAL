@@ -23,7 +23,7 @@ const BudgetAlertSchema = z.object({
   link: z.string().max(500).optional(),
 });
 
-router.post('/budget-alerts', authenticateUser, requireActiveUser, requireRoles('BARANGAY_ADMIN', 'SUPER_ADMIN'), async (req: Request, res: Response): Promise<void> => {
+router.post('/budget-alerts', authenticateUser, requireActiveUser, requireRoles('BARANGAY_ADMIN'), async (req: Request, res: Response): Promise<void> => {
   const user = (req as AuthRequest).user!;
   const parsed = BudgetAlertSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -96,7 +96,7 @@ router.post('/budget-alerts', authenticateUser, requireActiveUser, requireRoles(
   sendSuccess(res, { inserted: notifications.length }, 'Budget alert notifications persisted.');
 });
 
-router.post('/compliance', authenticateUser, requireActiveUser, requireRoles('BARANGAY_ADMIN', 'SUPER_ADMIN'), async (req: Request, res: Response): Promise<void> => {
+router.post('/compliance', authenticateUser, requireActiveUser, requireRoles('BARANGAY_ADMIN'), async (req: Request, res: Response): Promise<void> => {
   const user = (req as AuthRequest).user!;
   const parsed = ComplianceIssueSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -104,17 +104,12 @@ router.post('/compliance', authenticateUser, requireActiveUser, requireRoles('BA
     return;
   }
 
-  if (!user.tenant_id && user.role !== 'SUPER_ADMIN') {
+  if (!user.tenant_id) {
     sendError(res, 'User has no assigned Barangay tenant.', 400);
     return;
   }
 
   const tenantId = user.tenant_id;
-  if (!tenantId) {
-    sendError(res, 'A tenant_id is required for compliance records.', 400);
-    return;
-  }
-
   const { data, error } = await supabaseAdmin
     .from('compliance_monitoring')
     .upsert({
@@ -517,9 +512,13 @@ router.get(
       }
     }
 
-    const { data: cityPrograms } = await supabaseAdmin
+    const { data: cityPrograms, error: cityProgramsError } = await supabaseAdmin
       .from('program')
       .select('tenant_id, status');
+    if (cityProgramsError) {
+      sendError(res, `Failed to load federation program totals: ${cityProgramsError.message}`, 500);
+      return;
+    }
 
     const activeProgramStatuses = new Set(['upcoming', 'ongoing']);
     const programPerBarangay: Record<string, number> = {};
@@ -567,9 +566,13 @@ router.get(
       if (!attendanceRows || attendanceRows.length < attendancePageSize) break;
     }
 
-    const { data: allFeedbacks } = await supabaseAdmin
+    const { data: allFeedbacks, error: feedbackError } = await supabaseAdmin
       .from('feedback')
       .select('sentiment').neq('status', 'flagged');
+    if (feedbackError) {
+      sendError(res, `Failed to load federation feedback totals: ${feedbackError.message}`, 500);
+      return;
+    }
 
     const sentimentOverview = {
       positive: allFeedbacks?.filter((f) => f.sentiment === 'positive').length || 0,

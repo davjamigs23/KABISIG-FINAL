@@ -692,7 +692,6 @@ useEffect(() => {
   const [modalNotice, setModalNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [modalForm, setModalForm] = useState({
     name: '',
-    totalBudget: null as number | null,
     logo: ''
   });
 
@@ -1346,7 +1345,6 @@ useEffect(() => {
     const defaultLogo = DEFAULT_BARANGAY_LOGOS[b.name] || '';
     setModalForm({
       name: b.name,
-      totalBudget: b.totalBudget > 0 ? b.totalBudget : null,
       logo: b.logo_url || b.logo || defaultLogo
     });
     setShowModal(true);
@@ -1382,14 +1380,6 @@ useEffect(() => {
       logo: modalForm.logo,
       logo_url: modalForm.logo,
     };
-
-    // Empty is an explicit clear operation; never use Number('') (which is 0)
-    // as a way to distinguish an untouched field from a deleted allocation.
-    const totalBudget = modalForm.totalBudget === null ? 0 : Number(modalForm.totalBudget);
-    if (Number.isFinite(totalBudget) && totalBudget >= 0) {
-      payload.totalBudget = totalBudget;
-      payload.allocatedBudget = totalBudget;
-    }
 
     setIsSaving(true);
     try {
@@ -1798,7 +1788,7 @@ useEffect(() => {
                     </div>
                   </div>
                   <span className="text-3xl font-black text-amber-600 block">{totalActivePrograms}</span>
-                  <p className="text-[11px] text-slate-400 font-medium">Across all 27 Barangays</p>
+                  <p className="text-[11px] text-slate-400 font-medium">Across {barangays.length} Barangays</p>
                 </div>
               </div>
 
@@ -2084,7 +2074,7 @@ useEffect(() => {
 
                 <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                  <span>{filteredBarangays.length} of 27 Naga Barangays</span>
+                  <span>{filteredBarangays.length} of {barangays.length} Naga Barangays</span>
                   <button
                     type="button"
                     onClick={() => { void handleOpenAllOfficialsModal(); }}
@@ -2306,7 +2296,7 @@ useEffect(() => {
                   </div>
                   <h3 className="font-sans font-black text-xl">Municipal Youth Development Master Plan Analytics</h3>
                   <p className="text-xs text-blue-100 max-w-2xl">
-                    Aggregated comparative indicators for the 3-Year LYDP strategic priority pillars across all 27 component barangays.
+                    Aggregated comparative indicators for the 3-Year LYDP strategic priority pillars across {barangays.length} component barangays.
                   </p>
                 </div>
                 <button 
@@ -3419,7 +3409,7 @@ useEffect(() => {
                 {/* Target Barangay Selector */}
                 <div>
                   <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                    Change Target Barangay (27 Naga Barangays)
+                    Change Target Barangay ({barangays.length} Naga Barangays)
                   </label>
                   <select
                     value={assigningBarangay?.id || ''}
@@ -3525,7 +3515,7 @@ useEffect(() => {
                   <ShieldCheck className="w-5 h-5 text-amber-300" />
                   Configure Barangay {editingBarangay?.name || ''}
                 </h3>
-                <p className="text-xs text-blue-100">Citywide Cross-Tenant Administration • Official Naga City 27-Barangay Registry</p>
+                <p className="text-xs text-blue-100">Citywide Cross-Tenant Administration • Official Naga City {barangays.length}-Barangay Registry</p>
               </div>
               <button onClick={() => setShowModal(false)} className="text-white/80 hover:text-white cursor-pointer">
                 <X className="w-5 h-5" />

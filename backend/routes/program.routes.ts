@@ -52,11 +52,10 @@ function requireProgramEditor(req: Request, res: Response, next: express.NextFun
     return;
   }
 
-  const canEditPrograms = user.role_id === 1
-    || user.role_id === 2
+  const canEditPrograms = user.role_id === 2
     || (user.role_id === 3 && /kagawad/i.test(user.official_role || ''));
   if (!canEditPrograms) {
-    sendError(res, 'Only the Chairperson, Super Admin, or SK Kagawad can manage programs.', 403);
+    sendError(res, 'Only the Chairperson or SK Kagawad can manage programs.', 403);
     return;
   }
 
@@ -235,7 +234,7 @@ router.get(
   '/:id/registrations',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN', 'YOUTH_CONSTITUENT'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'YOUTH_CONSTITUENT'),
   async (req: Request, res: Response): Promise<void> => {
     const programId = String(req.params.id || '');
     const user = (req as AuthRequest).user!;
@@ -306,7 +305,7 @@ router.post(
   '/',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   requireProgramEditor,
   async (req: Request, res: Response): Promise<void> => {
     const parseResult = CreateProgramSchema.safeParse(req.body);
@@ -397,7 +396,7 @@ router.put(
   '/:id',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   requireProgramEditor,
   async (req: Request, res: Response): Promise<void> => {
     const id = String(req.params.id || '');
@@ -497,7 +496,7 @@ router.delete(
   '/:id',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN'),
   async (req: Request, res: Response): Promise<void> => {
     const id = String(req.params.id || '');
     const user = (req as AuthRequest).user!;
@@ -728,7 +727,7 @@ router.post(
   }
 );
 
-router.post('/:id/attendance', authenticateUser, requireActiveUser, requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'), async (req: Request, res: Response): Promise<void> => {
+router.post('/:id/attendance', authenticateUser, requireActiveUser, requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'), async (req: Request, res: Response): Promise<void> => {
   try {
     const programId = String(req.params.id);
     const user = (req as AuthRequest).user!;
@@ -964,7 +963,7 @@ router.get(
   '/:id/attendance',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   async (req: Request, res: Response): Promise<void> => {
     const programId = String(req.params.id || '');
     const user = (req as AuthRequest).user!;

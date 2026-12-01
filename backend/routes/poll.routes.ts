@@ -60,7 +60,7 @@ router.post(
   '/',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   async (req: Request, res: Response): Promise<void> => {
     const parsed = CreatePollSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -126,6 +126,10 @@ router.post(
 
     const pollId = String(req.params.id || '');
     const user = (req as AuthRequest).user!;
+    if (user.role === 'SUPER_ADMIN') {
+      sendError(res, 'Super Admins cannot vote in Barangay polls.', 403);
+      return;
+    }
     const { data: poll, error: pollError } = await supabaseAdmin
       .from('polls')
       .select('id, tenant_id, options, end_date, is_active')

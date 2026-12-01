@@ -95,7 +95,7 @@ router.post(
   '/upload',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   async (req: Request, res: Response): Promise<void> => {
     const parsed = UploadDocumentSchema.safeParse({
       ...req.body,
@@ -367,7 +367,7 @@ router.patch(
   '/:id',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   async (req: Request, res: Response): Promise<void> => {
     const parsed = UpdateDocumentSchema.safeParse({
       ...req.body,
@@ -436,7 +436,7 @@ router.post(
   '/',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   async (req: Request, res: Response): Promise<void> => {
     const parseResult = CreateDocumentSchema.safeParse(req.body);
     if (!parseResult.success) {
@@ -494,7 +494,7 @@ router.patch(
   '/:id/approve',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN'),
   async (req: Request, res: Response): Promise<void> => {
     const id = String(req.params.id || '');
     const reviewer = (req as AuthRequest).user!;
@@ -596,7 +596,7 @@ router.patch(
   '/:id/reject',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN'),
   async (req: Request, res: Response): Promise<void> => {
     const id = String(req.params.id || '');
     const reviewer = (req as AuthRequest).user!;

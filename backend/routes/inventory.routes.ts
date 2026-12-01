@@ -53,7 +53,7 @@ router.post(
   '/',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   async (req: Request, res: Response): Promise<void> => {
     const user = (req as AuthRequest).user!;
     if (!user.tenant_id) {
@@ -85,7 +85,7 @@ router.put(
   '/:id',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   async (req: Request, res: Response): Promise<void> => {
     const user = (req as AuthRequest).user!;
     const idResult = z.string().uuid().safeParse(req.params.id);
@@ -129,7 +129,7 @@ router.delete(
   '/:id',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   async (req: Request, res: Response): Promise<void> => {
     const user = (req as AuthRequest).user!;
     const idResult = z.string().uuid().safeParse(req.params.id);

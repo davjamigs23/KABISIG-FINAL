@@ -931,7 +931,7 @@ router.get(
   '/youth-profiles',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   async (req: Request, res: Response): Promise<void> => {
   try {
     const user = (req as AuthRequest).user!;
@@ -1087,7 +1087,7 @@ router.get(
   '/youth-profiles/:id/history',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   async (req: Request, res: Response): Promise<void> => {
     const requester = (req as AuthRequest).user!;
     let youthQuery = supabaseAdmin
@@ -1181,7 +1181,7 @@ router.put(
   '/:id/profile',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   async (req: Request, res: Response): Promise<void> => {
     try {
       const { id: targetUserId } = req.params;
@@ -1502,7 +1502,7 @@ router.get(
   '/verification/:userId',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   async (req: Request, res: Response): Promise<void> => {
     const requester = (req as AuthRequest).user!;
     const targetUserId = String(req.params.userId || '');
@@ -1615,13 +1615,13 @@ router.get(
 
 /**
  * PATCH /api/users/verification/:userId
- * Chairperson / SK Official approves or rejects a youth's ID.
+ * The Barangay Chairperson approves or rejects a youth's ID.
  */
 router.patch(
   '/verification/:userId',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN'),
   async (req: Request, res: Response): Promise<void> => {
     const targetUserId = String(req.params.userId);
     const { status } = req.body;
@@ -1633,13 +1633,22 @@ router.patch(
     }
 
     // Tenant check
-    const { data: targetProfile } = await supabaseAdmin
+    if (!user.tenant_id) {
+      sendError(res, 'A Barangay tenant is required to verify youth profiles.', 403);
+      return;
+    }
+
+    const { data: targetProfile, error: targetProfileError } = await supabaseAdmin
       .from('resident_profile')
       .select('tenant_id')
       .eq('user_id', targetUserId)
       .maybeSingle();
 
-    if (!targetProfile || (user.role !== 'SUPER_ADMIN' && targetProfile.tenant_id !== user.tenant_id)) {
+    if (targetProfileError) {
+      sendError(res, `Failed to load the youth profile: ${targetProfileError.message}`, 500);
+      return;
+    }
+    if (!targetProfile || targetProfile.tenant_id !== user.tenant_id) {
       sendError(res, 'You can only verify youth in your barangay.', 403);
       return;
     }
@@ -1895,43 +1904,47 @@ router.patch(
         updates.suspension_reason = 'Your account was recently reactivated. Please review the community guidelines.'; // Clear the reason upon reactivation
       }
 
-      // C1: Cross-tenant guard - Barangay Admins may only modify users in own barangay
-      {
-        const callerRole = (req as any).user?.role;
-        const callerTenant = (req as any).user?.tenant_id;
-        if (callerRole !== 'SUPER_ADMIN') {
-          const { data: targetRow } = await supabaseAdmin
-            .from('users')
-            .select('tenant_id')
-            .eq('id', targetId)
-            .maybeSingle();
-          if (!targetRow) { sendError(res, 'User not found.', 404); return; }
-          if (targetRow.tenant_id !== callerTenant) {
-            sendError(res, 'Forbidden: cannot modify users outside your barangay.', 403);
-            return;
-          }
+      const requester = (req as AuthRequest).user!;
+      const { data: targetRow, error: targetError } = await supabaseAdmin
+        .from('users')
+        .select('tenant_id, role_id')
+        .eq('id', targetId)
+        .maybeSingle();
+      if (targetError) {
+        sendError(res, `Failed to load target user: ${targetError.message}`, 500);
+        return;
+      }
+      if (!targetRow) {
+        sendError(res, 'User not found.', 404);
+        return;
+      }
+      if (requester.role !== 'SUPER_ADMIN' && targetRow.tenant_id !== requester.tenant_id) {
+        sendError(res, 'Forbidden: cannot modify users outside your barangay.', 403);
+        return;
+      }
+
+      if (status === 'active' && Number(targetRow.role_id) === 4) {
+        const { data: residentProfile, error: residentProfileError } = await supabaseAdmin
+          .from('resident_profile')
+          .select('verification_status')
+          .eq('user_id', targetId)
+          .maybeSingle();
+        if (residentProfileError) {
+          sendError(res, `Failed to load youth verification status: ${residentProfileError.message}`, 500);
+          return;
+        }
+        if (String(residentProfile?.verification_status || '').toLowerCase() !== 'verified') {
+          sendError(res, 'A Youth Constituent must be verified by the Barangay Chairperson before activation.', 403);
+          return;
         }
       }
 
       const { error } = await supabaseAdmin.from('users').update(updates).eq('id', targetId);
 
-      // Force verification status update when approving
-      if (status === 'active') {
-        await supabaseAdmin.from('resident_profile').update({ verification_status: 'verified' }).eq('user_id', targetId);
+      if (error) {
+        sendError(res, `Failed to update user status: ${error.message}`, 500);
+        return;
       }
-
-      if (!error && status === 'active') {
-        // Force update verification status to prevent 'pending verification' banner
-        await supabaseAdmin
-          .from('resident_profile')
-          .update({ verification_status: 'verified', verification_reviewed_at: new Date().toISOString() })
-          .eq('user_id', targetId);
-      }
-      
-  if (error) {
-    sendError(res, "Failed to update user status: ${error.message}", 500);
-    return;
-  }
 
       // If reactivating, also update auth metadata if needed
       if (status === 'active') {
@@ -2166,7 +2179,7 @@ router.get(
   '/youth-directory',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   async (req: Request, res: Response): Promise<void> => {
     const user = (req as AuthRequest).user!;
     if (!user.tenant_id) {

@@ -488,7 +488,7 @@ const handleFeedbackResponse = async (req: Request, res: Response): Promise<void
 const feedbackReviewMiddleware = [
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
 ];
 
 router.patch('/:id/respond', ...feedbackReviewMiddleware, handleFeedbackResponse);

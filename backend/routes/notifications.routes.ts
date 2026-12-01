@@ -64,7 +64,7 @@ router.patch('/:id/read', authenticateUser, async (req: Request, res: Response):
 
 router.post('/',
   authenticateUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   async (req: Request, res: Response): Promise<void> => {
     const user = (req as AuthRequest).user!;
     const body = req.body || {};

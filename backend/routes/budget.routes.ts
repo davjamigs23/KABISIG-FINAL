@@ -6,10 +6,8 @@ import { sendSuccess, sendCreated, sendError } from '../utils/response.js';
 import { authenticateUser, requireActiveUser, requireRoles } from '../middleware/auth.js';
 import type { AuthRequest } from '../types/database.types.js';
 
-// Fix 3A: budget allocation restricted to SK Treasurer (SUPER_ADMIN retains override per RBAC)
 function requireTreasurerOnly(req: any, res: any, next: any): void {
   const u = req?.user;
-  if (u?.role_id === 1) { next(); return; }
   const sub = String(u?.official_role || '').toLowerCase();
   if (u?.role_id !== 3 || !sub.includes('treasurer')) {
     sendError(res, 'Budget allocation requires the SK Treasurer role.', 403);
@@ -20,7 +18,7 @@ function requireTreasurerOnly(req: any, res: any, next: any): void {
 
 function requireExpenseRecorder(req: any, res: any, next: any): void {
   const u = req?.user;
-  if (u?.role_id === 1 || u?.role_id === 2) {
+  if (u?.role_id === 2) {
     next();
     return;
   }
@@ -239,7 +237,7 @@ router.post(
   '/',
   authenticateUser,
   requireActiveUser,
-  requireRoles('SK_OFFICIAL', 'SUPER_ADMIN'), requireTreasurerOnly,
+  requireRoles('SK_OFFICIAL'), requireTreasurerOnly,
   async (req: Request, res: Response): Promise<void> => {
     const parseResult = CreateBudgetSchema.safeParse(req.body);
     if (!parseResult.success) {
@@ -358,7 +356,7 @@ router.put(
   '/:id',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   requireTreasurerOnly,
   async (req: Request, res: Response): Promise<void> => {
     const idResult = z.string().uuid().safeParse(req.params.id);
@@ -453,7 +451,7 @@ router.delete(
   '/:id',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   requireTreasurerOnly,
   async (req: Request, res: Response): Promise<void> => {
     const idResult = z.string().uuid().safeParse(req.params.id);
@@ -563,7 +561,7 @@ router.post(
   '/expense',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'), requireExpenseRecorder,
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'), requireExpenseRecorder,
   async (req: Request, res: Response): Promise<void> => {
     const parseResult = RecordExpenseSchema.safeParse(req.body);
     if (!parseResult.success) {
@@ -828,7 +826,7 @@ router.put(
   '/expense/:id',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   requireTreasurerOnly,
   async (req: Request, res: Response): Promise<void> => {
     const idResult = z.string().uuid().safeParse(req.params.id);
@@ -994,7 +992,7 @@ router.delete(
   '/expense/:id',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
   requireTreasurerOnly,
   async (req: Request, res: Response): Promise<void> => {
     const idResult = z.string().uuid().safeParse(req.params.id);
