@@ -1718,7 +1718,7 @@ router.get(
     // Fetch all SK Officials for this barangay (role_id 2 or 3)
     const { data: officials, error } = await supabaseAdmin
       .from('users')
-      .select('id, email, role_id, status, full_name, first_name, middle_name, last_name, suffix, suspension_reason, avatar_url, official_role, setup_completed')
+      .select('id, email, role_id, status, full_name, first_name, middle_name, last_name, suffix, suspension_reason, avatar_url, official_role, setup_completed, resident_profile!resident_profile_user_id_fkey(sex)')
       .eq('tenant_id', barangayId)
       .in('role_id', [2, 3]);
 
@@ -1751,6 +1751,7 @@ router.get(
       .filter((o: any) => o.role_id === 2)
       .map(async (o: any) => {
         const row: any = o;
+        const profile = Array.isArray(o.resident_profile) ? o.resident_profile[0] : o.resident_profile;
         const composed = [row.first_name, row.middle_name, row.last_name, row.suffix].filter(Boolean).join(' ').trim();
         return {
           id: o.id,
@@ -1758,6 +1759,7 @@ router.get(
           status: o.status,
           setup_completed: typeof o.setup_completed === 'boolean' ? o.setup_completed : null,
           full_name: composed || row.full_name || 'Pending Invitation',
+          sex: profile?.sex || null,
           avatar_url: await resolveAvatarUrl(o.avatar_url),
         };
       }));
@@ -1770,6 +1772,7 @@ router.get(
           : sub.includes('treasurer') ? 'SK Treasurer'
           : o.official_role || 'SK Kagawad';
         const row: any = o;
+        const profile = Array.isArray(o.resident_profile) ? o.resident_profile[0] : o.resident_profile;
         const composed = [row.first_name, row.middle_name, row.last_name, row.suffix].filter(Boolean).join(' ').trim();
         return {
           id: o.id,
@@ -1778,6 +1781,7 @@ router.get(
           status: o.status,
           setup_completed: typeof o.setup_completed === 'boolean' ? o.setup_completed : null,
           full_name: composed || row.full_name || 'Pending Invitation',
+          sex: profile?.sex || null,
           avatar_url: await resolveAvatarUrl(o.avatar_url),
         };
       }));

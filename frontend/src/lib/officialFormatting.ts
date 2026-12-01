@@ -12,6 +12,8 @@ export interface OfficialNameSource {
   position?: string | null;
 }
 
+const warnedMissingSexRoles = new Set<string>();
+
 export function formatOfficialName(user: OfficialNameSource | null | undefined): string;
 export function formatOfficialName(
   name: string | null | undefined,
@@ -37,33 +39,45 @@ export function formatOfficialName(
   if (!rawName) return user ? 'Unnamed Official' : 'Unassigned';
 
   const normalizedName = rawName.toLowerCase();
-  if (String(user?.full_name || rawName).toLowerCase().includes('pending')) return 'Pending Invitation';
+  if (normalizedName.includes('pending')) return 'Pending Invitation';
   if (['sk chairperson', 'hon. sk chairperson', 'hon. sk kagawad'].includes(normalizedName)) {
     return 'Pending Invitation';
   }
 
-  const cleanName = rawName.replace(/^(Mr\.\/Ms\.|Mr\.|Ms\.|Mrs\.|Hon\.)\s+/i, '').trim();
-  const gender = String(user?.sex ?? user?.gender_title ?? sex ?? '').toLowerCase();
-  const officialPosition = String(user?.official_role || user?.position || position || '').toLowerCase();
+  const cleanName = rawName.replace(/^(?:(?:Hon\.|Mr\.\/Ms\.|Mr\.|Ms\.|Mrs\.)\s*)+/i, '').trim();
+  const biologicalSex = String(user?.sex ?? sex ?? '').trim().toLowerCase();
+  const officialPosition = String(user?.official_role || user?.position || position || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
   const effectiveRoleId = user?.role_id ?? roleId;
+  const numericRoleId = Number(effectiveRoleId);
 
-  if (Number(effectiveRoleId) === 1 || Number(effectiveRoleId) === 2 || officialPosition.includes('kagawad')) {
-    return `Hon. ${cleanName || 'Unknown'}`;
+  if (
+    numericRoleId === 1
+    || numericRoleId === 2
+    || (numericRoleId === 3 && officialPosition === 'sk kagawad')
+  ) {
+    return `Hon. ${cleanName}`;
   }
 
-  if (officialPosition.includes('secretary') || officialPosition.includes('treasurer')) {
-    const title = gender === 'male' || gender === 'mr.'
-      ? 'Mr.'
-      : gender === 'female' || gender === 'ms.' || gender === 'mrs.'
-        ? 'Ms.'
-        : gender === 'other' || gender === 'mr./ms.'
-          ? 'Mr./Ms.'
-          : '';
-    return title ? `${title} ${cleanName}` : cleanName || 'Unknown';
+  const isAppointedOfficial = numericRoleId === 3
+    && ['sk secretary', 'sk treasurer'].includes(officialPosition);
+  if (isAppointedOfficial || numericRoleId === 4) {
+    if (!biologicalSex) {
+      const warningRole = isAppointedOfficial ? officialPosition : 'youth constituent';
+      if (!warnedMissingSexRoles.has(warningRole)) {
+        console.warn(`Missing resident_profile.sex for ${warningRole}; defaulting display title to Mr.`);
+        warnedMissingSexRoles.add(warningRole);
+      }
+    }
+    return `${biologicalSex === 'female' ? 'Ms.' : 'Mr.'} ${cleanName}`;
   }
 
-  return cleanName || 'Unknown';
+  return cleanName;
 }
+
+export const formatDisplayName = formatOfficialName;
 
 export function getFormattedName(user: OfficialNameSource): string {
   return formatOfficialName(user);

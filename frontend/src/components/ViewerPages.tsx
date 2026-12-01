@@ -174,6 +174,7 @@ export default function ViewerPages({
       status: 'active',
       official_role: 'SK Chairperson',
       position: 'SK Chairperson',
+      sex: chairperson.sex || existingChairperson?.sex || null,
       gender_title: existingChairperson?.gender_title || '',
       avatar_url: existingChairperson?.avatar_url || null,
     };

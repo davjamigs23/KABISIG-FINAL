@@ -301,8 +301,19 @@ export default function OfficialPages({
     return () => { isMounted = false; };
   }, [currentTenant?.id]);
 
-  const treasurerName = officials.find(official => official.official_role === 'SK Treasurer')?.full_name || 'SK Treasurer';
-  const secretaryName = officials.find(official => official.official_role === 'SK Secretary')?.full_name || 'SK Secretary';
+  const treasurer = officials.find(official => official.official_role === 'SK Treasurer');
+  const secretary = officials.find(official => official.official_role === 'SK Secretary');
+  const treasurerName = treasurer ? formatOfficialName(treasurer) : 'SK Treasurer';
+  const secretaryName = secretary ? formatOfficialName(secretary) : 'SK Secretary';
+  const currentUserRoleId = currentUser?.role_id
+    ?? (currentRole === 'SK Chairperson' ? 2 : 3);
+  const formatCurrentUserName = (fallback: string = currentRole) => formatOfficialName({
+    ...currentUser,
+    full_name: currentUser?.full_name || fallback,
+    sex: currentUser?.sex || currentUser?.resident_profile?.sex,
+    role_id: currentUserRoleId,
+    official_role: currentUser?.official_role || currentRole,
+  });
 
   // --- Local UI state mirrors backend-backed shared records ---
   const [localAttendance, setLocalAttendance] = useState<(AttendanceRecord & { userId?: string })[]>([]);
@@ -592,9 +603,13 @@ export default function OfficialPages({
     let title = reportModuleCategory === 'residents' ? 'KK Constituent Masterlist' : (reportModuleCategory === 'attendance' ? 'Attendance Report' : 'Compliance Report');
     let rows = '';
     if (reportModuleCategory === 'residents') {
-      rows = localYouthProfiles.map((y: any) => '<tr><td style="padding:10px; border:1px solid #cbd5e1;">' + y.name + '</td><td style="padding:10px; border:1px solid #cbd5e1;">' + (y.zone || '-') + '</td><td style="padding:10px; border:1px solid #cbd5e1;">' + (y.educationalLevel || '-') + '</td></tr>').join('');
+      rows = localYouthProfiles.map((y: any) => '<tr><td style="padding:10px; border:1px solid #cbd5e1;">' + formatOfficialName({ ...y, full_name: y.full_name || y.name, role_id: 4 }) + '</td><td style="padding:10px; border:1px solid #cbd5e1;">' + (y.zone || '-') + '</td><td style="padding:10px; border:1px solid #cbd5e1;">' + (y.educationalLevel || '-') + '</td></tr>').join('');
     } else if (reportModuleCategory === 'attendance') {
-      rows = reportAttendance.map((r: any) => '<tr><td style="padding:10px; border:1px solid #cbd5e1;">' + (r.user?.full_name || 'Youth') + '</td><td style="padding:10px; border:1px solid #cbd5e1;">' + (r.program_title || '-') + '</td><td style="padding:10px; border:1px solid #cbd5e1;">' + (r.status || '-') + '</td></tr>').join('');
+      rows = reportAttendance.map((r: any) => {
+        const user = Array.isArray(r.user) ? r.user[0] : r.user;
+        const profile = Array.isArray(user?.resident_profile) ? user.resident_profile[0] : user?.resident_profile;
+        return '<tr><td style="padding:10px; border:1px solid #cbd5e1;">' + formatOfficialName({ full_name: user?.full_name || 'Youth', sex: profile?.sex, role_id: 4 }) + '</td><td style="padding:10px; border:1px solid #cbd5e1;">' + (r.program_title || '-') + '</td><td style="padding:10px; border:1px solid #cbd5e1;">' + (r.status || '-') + '</td></tr>';
+      }).join('');
     } else {
       rows = localDocs.map((d: any) => '<tr><td style="padding:10px; border:1px solid #cbd5e1;">' + d.title + '</td><td style="padding:10px; border:1px solid #cbd5e1;">' + d.document_type + '</td><td style="padding:10px; border:1px solid #cbd5e1;">' + d.status + '</td></tr>').join('');
     }
@@ -766,7 +781,11 @@ export default function OfficialPages({
           programId: row.program_id,
           participantId: profile?.id || row.user_id,
           userId: row.user_id,
-          participantName: user?.full_name || profile?.name || 'Youth Constituent',
+          participantName: formatOfficialName({
+            full_name: user?.full_name || profile?.name || 'Youth Constituent',
+            sex: profile?.sex,
+            role_id: 4,
+          }),
           checkInTime: row.checked_in_at,
           status: 'Present' as const,
         };
@@ -821,7 +840,11 @@ export default function OfficialPages({
           programTitle: (programs || []).find((program: any) => program.id === row.program_id)?.title || "",
           participantId: profile?.id || row.user_id,
           userId: row.user_id,
-          participantName: user.full_name.trim(),
+          participantName: formatOfficialName({
+            full_name: user.full_name.trim(),
+            sex: profile?.sex,
+            role_id: 4,
+          }),
           dateRegistered: row.registered_at ? getPhilippineDateString(row.registered_at) : "",
           status: (row.status === "attended" ? "Completed" : "Approved") as Registration['status'],
           qrCode: profile?.qrCode || "",
@@ -1007,15 +1030,15 @@ export default function OfficialPages({
 
   const profileConfig: Partial<Record<UserRole, { name: string; title: string; avatar?: string }>> = {
     'SK Kagawad': {
-      name: currentUser?.full_name || 'SK Kagawad',
+      name: formatCurrentUserName('SK Kagawad'),
       title: 'SK Kagawad',
     },
     'SK Secretary': {
-      name: currentUser?.full_name || 'SK Secretary',
+    name: formatCurrentUserName('SK Secretary'),
       title: 'SK Secretary',
     },
     'SK Treasurer': {
-      name: currentUser?.full_name || 'SK Treasurer',
+    name: formatCurrentUserName('SK Treasurer'),
       title: 'SK Treasurer',
     }
   };
@@ -1281,7 +1304,12 @@ export default function OfficialPages({
     if (!name || name.toLowerCase() === 'unassigned' || name.toLowerCase().includes('pending invitation')) {
       return 'Hon. SK Chairperson';
     }
-    return `Hon. ${name.replace(/^(Hon\.|Mr\.|Ms\.|Mrs\.)\s*/i, '').trim()}`;
+    return formatOfficialName({
+      ...currentTenant?.chairpersonUser,
+      full_name: name,
+      role_id: 2,
+      official_role: 'SK Chairperson',
+    });
   };
 
   const getDefaultApproverForCategory = (cat: string): string => {
@@ -1294,7 +1322,7 @@ export default function OfficialPages({
       case 'Communications':
         return 'Council Secretariat / SK Secretary';
       case 'Vouchers':
-        return currentUser?.full_name || 'SK Treasurer';
+        return formatCurrentUserName('SK Treasurer');
       case 'Reports':
         return 'DILG Local Government Officer';
       default:
@@ -1337,7 +1365,7 @@ export default function OfficialPages({
         title: saved.title,
         category: docForm.category,
         status: saved.status === 'pending_approval' ? 'Pending' : saved.status,
-        uploadedBy: currentUser?.full_name || `${currentRole} Secretariat`,
+        uploadedBy: formatCurrentUserName(`${currentRole} Secretariat`),
         uploadedDate,
         fileSize: `${(selectedDocumentFile.size / (1024 * 1024)).toFixed(2)} MB`,
         description: docForm.description,
@@ -1453,31 +1481,15 @@ export default function OfficialPages({
 
 
 
-  const formatSignatoryName = (name: string, sex?: string | null, role?: string | null) => {
-    const cleanName = name.replace(/^(Hon\.|Ms\.|Mr\.)\s+/i, '').trim();
-    if (!cleanName) return '_________________';
-    const roleLower = (role || '').toLowerCase();
-    if (roleLower.includes('chairperson') || roleLower.includes('kagawad')) {
-      return `Hon. ${cleanName}`;
-    }
-    const prefix = sex?.toLowerCase() === 'female' ? 'Ms.' : 'Mr.';
-    return `${prefix} ${cleanName}`;
-  };
-
   const printOfficialReport = async (title: string, reportHtml: string) => {
     const barangayName = currentTenant?.name || 'Barangay';
-    const userName = formatSignatoryName(
-      currentUser?.full_name || '',
-      currentUser?.resident_profile?.sex || currentUser?.sex,
-      currentRole
-    );
+    const userName = formatCurrentUserName();
     const userRole = currentRole || 'SK Official';
-    const chairpersonName = formatSignatoryName(
-      currentTenant?.chairpersonUser?.full_name
-        || (currentTenant?.chairperson && currentTenant.chairperson !== 'Unassigned' ? currentTenant.chairperson : ''),
-      currentTenant?.chairpersonUser?.sex,
-      'SK Chairperson'
-    );
+    const chairpersonName = currentTenant?.chairpersonUser
+      ? formatOfficialName({ ...currentTenant.chairpersonUser, role_id: 2, official_role: 'SK Chairperson' })
+      : currentTenant?.chairperson && currentTenant.chairperson !== 'Unassigned'
+        ? formatOfficialName({ full_name: currentTenant.chairperson, role_id: 2, official_role: 'SK Chairperson' })
+        : '_________________';
     const now = new Date();
     const dateStr = formatPhilippineDate(now, 'en-PH', { year: 'numeric', month: 'long', day: 'numeric' });
     const timeStr = formatPhilippineDateTime(now, 'en-PH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -1803,7 +1815,7 @@ export default function OfficialPages({
       const endDate = new Date(`${resForm.endDate}T23:59:59.999`);
       const result = await kabisigApi.createPoll({
         question: resForm.title.trim(),
-        description: `Resolution Number: ${resForm.number.trim()}\nProposed by: ${currentUser?.full_name || 'SK Kagawad'}`,
+        description: `Resolution Number: ${resForm.number.trim()}\nProposed by: ${formatCurrentUserName('SK Kagawad')}`,
         options: ['Support', 'Oppose'],
         start_date: startDate.toISOString(),
         end_date: endDate.toISOString(),
@@ -3594,7 +3606,7 @@ export default function OfficialPages({
                                 {low.map((item, idx) => (
                                 <div key={idx} className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between">
                                   <div className="min-w-0">
-                                    <p className="font-bold text-slate-800 truncate">{item.profile.name}</p>
+                                    <p className="font-bold text-slate-800 truncate">{formatOfficialName({ ...item.profile, full_name: item.profile.full_name || item.profile.name, role_id: 4 })}</p>
                                     <p className="text-[10px] text-slate-500 truncate">
                                       {item.profile.youthSector || item.profile.employmentStatus || 'Youth'} - Score {item.score}
                                     </p>
@@ -5328,7 +5340,7 @@ export default function OfficialPages({
                             `);
                           } else if (reportModuleCategory === 'residents') {
                             const filteredRoster = youthProfiles.filter(y => selectedZoneForReport === 'All' ? true : y.zone === selectedZoneForReport);
-                            const rowsHtml = filteredRoster.map((y, i) => `<tr><td style="text-align:center">${i+1}</td><td><strong>${y.name}</strong></td><td>${y.zone || 'Not Specified'}</td><td>${y.educationalLevel}</td><td>${y.is_registered_voter === true ? 'Yes' : 'No'}</td><td>${y.scholarStatus}</td><td>${y.email}</td></tr>`).join('');
+                            const rowsHtml = filteredRoster.map((y, i) => `<tr><td style="text-align:center">${i+1}</td><td><strong>${formatOfficialName({ ...y, full_name: y.full_name || y.name, role_id: 4 })}</strong></td><td>${y.zone || 'Not Specified'}</td><td>${y.educationalLevel}</td><td>${y.is_registered_voter === true ? 'Yes' : 'No'}</td><td>${y.scholarStatus}</td><td>${y.email}</td></tr>`).join('');
                             printOfficialReport(`Katipunan ng Kabataan Constituent Roster - Zone: ${selectedZoneForReport}`, `
                               <h4>Official Youth Masterlist (${filteredRoster.length} Constituents)</h4>
                               <table>
@@ -5518,7 +5530,11 @@ export default function OfficialPages({
                               return (
                               <tr key={registration.id} className="hover:bg-slate-50">
                                 <td className="px-5 py-3 font-mono font-bold text-slate-400 whitespace-nowrap">{idx + 1}</td>
-                                <td className="px-5 py-3 font-bold text-slate-800 whitespace-nowrap">{user?.full_name || 'Youth Constituent'}</td>
+                                <td className="px-5 py-3 font-bold text-slate-800 whitespace-nowrap">{formatOfficialName({
+                                  full_name: user?.full_name || 'Youth Constituent',
+                                  sex: (Array.isArray(user?.resident_profile) ? user.resident_profile[0] : user?.resident_profile)?.sex,
+                                  role_id: 4,
+                                })}</td>
                                 <td className="px-5 py-3 text-center whitespace-nowrap">
                                   <span className={`px-2 py-0.5 font-extrabold text-[9px] rounded uppercase ${isPresent ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{statusLabel}</span>
                                 </td>
@@ -5579,7 +5595,7 @@ export default function OfficialPages({
                           <tbody className="divide-y divide-slate-100 font-medium">
                             {localYouthProfiles.filter(y => selectedZoneForReport === 'All' ? true : y.zone === selectedZoneForReport).map(y => (
                               <tr key={y.id} className="hover:bg-slate-50">
-                                <td className="px-5 py-3 font-bold text-slate-800 whitespace-nowrap">{y.name}</td>
+                                <td className="px-5 py-3 font-bold text-slate-800 whitespace-nowrap">{formatOfficialName({ ...y, full_name: y.full_name || y.name, role_id: 4 })}</td>
                                 <td className="px-5 py-3 whitespace-nowrap"><span className="px-2.5 py-1 bg-slate-100 rounded text-slate-700 font-bold text-[10px]">{y.zone || 'N/A'}</span></td>
                                 <td className="px-5 py-3 text-slate-700 whitespace-nowrap">{y.educationalLevel}</td>
                                 <td className="px-5 py-3 text-center whitespace-nowrap">{y.is_registered_voter === true ? 'Yes' : 'No'}</td>
@@ -5711,7 +5727,7 @@ export default function OfficialPages({
                                 <td className="px-5 py-3 text-center whitespace-nowrap"><span className={`px-2 py-0.5 rounded font-black text-[9px] ${min.status === 'Approved' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{min.status || '—'}</span></td>
                                 <td className="px-5 py-3 font-mono text-slate-500 whitespace-nowrap">{min.uploadedDate}</td>
                                 <td className="px-5 py-3 text-center whitespace-nowrap">
-                                  <span className="px-2 py-0.5 bg-blue-50 text-[#091d64] rounded font-bold text-[9px]">{currentUser?.full_name || 'SK Secretary'}</span>
+                                  <span className="px-2 py-0.5 bg-blue-50 text-[#091d64] rounded font-bold text-[9px]">{formatCurrentUserName('SK Secretary')}</span>
                                 </td>
                               </tr>
                             ))}
@@ -6032,7 +6048,7 @@ export default function OfficialPages({
                             <div className="flex items-center gap-2">
                               <ProfileAvatar name={y.name} src={y.profilePic} alt={y.name} className="w-10 h-10 rounded-xl border-2 border-white shadow-xs" />
                               <div className="min-w-0">
-                                <span className="font-bold text-slate-900 block tracking-tight text-sm">{y.name}</span>
+                                <span className="font-bold text-slate-900 block tracking-tight text-sm">{formatOfficialName({ ...y, full_name: y.full_name || y.name, role_id: 4 })}</span>
                                 <span className="text-[10px] text-slate-400 font-mono font-bold block">{y.id}</span>
                               </div>
                             </div>
@@ -6145,7 +6161,7 @@ export default function OfficialPages({
                           <div className="flex items-center gap-3">
                             <ProfileAvatar name={y.name} src={y.profilePic} alt={y.name} className="w-10 h-10 rounded-xl border-2 border-white shadow-xs" />
                             <div>
-                              <span className="font-bold text-slate-900 block tracking-tight text-sm">{y.name}</span>
+                              <span className="font-bold text-slate-900 block tracking-tight text-sm">{formatOfficialName({ ...y, full_name: y.full_name || y.name, role_id: 4 })}</span>
                               <span className="text-[10px] text-slate-400 font-mono font-bold block">{y.email}</span>
                             </div>
                           </div>
@@ -7409,7 +7425,7 @@ export default function OfficialPages({
               <div className="flex items-center gap-3">
                   <ProfileAvatar name={selectedYouthProfile.name} src={selectedYouthProfile.profilePic} alt={selectedYouthProfile.name} className="w-12 h-12 rounded-xl border-2 border-white/20" />
                 <div>
-                  <h3 className="font-sans font-bold text-base">{selectedYouthProfile.name}</h3>
+                  <h3 className="font-sans font-bold text-base">{formatOfficialName({ ...selectedYouthProfile, full_name: selectedYouthProfile.full_name || selectedYouthProfile.name, role_id: 4 })}</h3>
                   <p className="text-xs text-slate-300 font-mono">ID: {selectedYouthProfile.id} • {selectedYouthProfile.zone}</p>
                 </div>
               </div>

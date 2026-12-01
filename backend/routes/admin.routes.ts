@@ -233,7 +233,7 @@ router.get('/all-officials', authenticateUser, requireRoles('SUPER_ADMIN'), asyn
       const status = official.status;
       const isPending = ['pending', 'pending_invite'].includes(String(status || '').toLowerCase())
         || official.setup_completed !== true;
-      const sex = profile?.sex || 'Prefer not to say';
+      const sex = profile?.sex || null;
       const officialRole = Number(official.role_id) === 2
         ? 'SK Chairperson'
         : official.official_role || 'SK Kagawad';
@@ -444,39 +444,168 @@ router.post(
 // GET /api/admin/users/lookup/:identifier - SA only
 router.get('/users/lookup', authenticateUser, requireRoles('SUPER_ADMIN'), async (req: Request, res: Response): Promise<void> => {
   try {
-    const identifier = String(req.query.identifier || '').trim();
+    const rawSearchTerm = String(
+      req.query.identifier ?? req.query.searchTerm ?? req.body?.searchTerm ?? ''
+    );
+    console.log('Backend received search term:', rawSearchTerm);
+    const identifier = rawSearchTerm.trim();
     if (!identifier) { sendError(res, 'Identifier is required.', 400); return; }
 
-    let userQuery = supabaseAdmin
+    const escapedIdentifier = identifier.replace(/[\\%_]/g, '\\$&');
+    const partialPattern = `%${escapedIdentifier}%`;
+    const isUuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(identifier);
+    const isPartialUuid = /^[0-9a-f-]{4,36}$/i.test(identifier)
+      && (/[a-f-]/i.test(identifier) || identifier.length >= 16);
+    const isEmailSearch = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
+    let lookupError: string | null = null;
+    const recordLookupError = (stage: string, error: { message: string }) => {
+      console.error(`[Admin user lookup] ${stage} query failed:`, error);
+      if (!lookupError) lookupError = error.message;
+    };
+
+    const { data: exactEmailUser, error: exactEmailError } = await supabaseAdmin
       .from('users')
-      .select('*, resident_profile!resident_profile_user_id_fkey(*)')
-      .eq('status', 'active')
-      .eq('setup_completed', true);
-    if (identifier.includes('@')) {
-      userQuery = userQuery.eq('email', identifier);
-    } else if (/^\d+$/.test(identifier)) {
-      userQuery = userQuery.eq('phone', identifier);
-    } else {
-      userQuery = userQuery.ilike('full_name', `%${identifier}%`);
+      .select('id')
+      .ilike('email', identifier)
+      .limit(1)
+      .maybeSingle();
+    if (exactEmailError) recordLookupError('Exact email', exactEmailError);
+
+    let userId: string | null = exactEmailUser?.id || null;
+    if (!userId && isUuid) {
+      const { data, error } = await supabaseAdmin
+        .from('users')
+        .select('id')
+        .eq('id', identifier)
+        .maybeSingle();
+      if (error) recordLookupError('Exact ID', error);
+      userId = data?.id || null;
     }
 
-    const { data: user, error: userErr } = await userQuery.limit(1).maybeSingle();
-    if (userErr) { sendError(res, 'Lookup failed: ' + userErr.message, 500); return; }
-    if (!user) { sendError(res, 'User not found', 404); return; }
-    if (Number(user.role_id) === 1) {
-      sendError(res, 'Cannot modify Super Admin credentials.', 403);
+    if (!userId) {
+      const { data, error } = await supabaseAdmin
+        .from('users')
+        .select('id')
+        .ilike('email', partialPattern)
+        .limit(1)
+        .maybeSingle();
+      if (error) recordLookupError('Partial email', error);
+      userId = data?.id || null;
+    }
+
+    if (!userId) {
+      const { data, error } = await supabaseAdmin
+        .from('users')
+        .select('id')
+        .ilike('full_name', partialPattern)
+        .limit(1)
+        .maybeSingle();
+      if (error) recordLookupError('Partial name', error);
+      userId = data?.id || null;
+    }
+
+    if (!userId && isPartialUuid) {
+      const pageSize = 500;
+      for (let offset = 0; !userId; offset += pageSize) {
+        const { data: ids, error } = await supabaseAdmin
+          .from('users')
+          .select('id')
+          .order('id', { ascending: true })
+          .range(offset, offset + pageSize - 1);
+        if (error) {
+          recordLookupError('Partial ID', error);
+          break;
+        }
+        const match = (ids || []).find(({ id }) => id.toLowerCase().includes(identifier.toLowerCase()));
+        if (match) userId = match.id;
+        if (!ids || ids.length < pageSize) break;
+      }
+    }
+
+    if (!userId && /^\+?\d+$/.test(identifier)) {
+      const { data, error } = await supabaseAdmin
+        .from('users')
+        .select('id')
+        .ilike('phone', partialPattern)
+        .limit(1)
+        .maybeSingle();
+      if (error) recordLookupError('Phone', error);
+      userId = data?.id || null;
+    }
+
+    if (!userId && isEmailSearch) {
+      const pageSize = 1000;
+      try {
+        for (let page = 1; !userId; page += 1) {
+          const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: pageSize });
+          if (error) {
+            recordLookupError('Auth email fallback', error);
+            break;
+          }
+          const authUser = data.users.find(
+            (candidate) => candidate.email?.toLowerCase() === identifier.toLowerCase()
+          );
+          if (authUser) {
+            const { data: publicUser, error: publicUserError } = await supabaseAdmin
+              .from('users')
+              .select('id')
+              .eq('id', authUser.id)
+              .maybeSingle();
+            if (publicUserError) recordLookupError('Auth UUID lookup', publicUserError);
+            else userId = publicUser?.id || null;
+          }
+          if (userId || data.users.length < pageSize) break;
+        }
+      } catch (error) {
+        console.error('[Admin user lookup] Auth email fallback failed:', error);
+        if (!lookupError) lookupError = error instanceof Error ? error.message : String(error);
+      }
+    }
+
+    if (!userId) {
+      if (lookupError) {
+        sendError(res, 'Lookup failed: ' + lookupError, 500);
+        return;
+      }
+      sendError(res, 'User not found', 404);
       return;
     }
+
+    const { data: user, error: userErr } = await supabaseAdmin
+      .from('users')
+      .select('*')
+      .eq('id', userId)
+      .maybeSingle();
+    if (userErr) {
+      console.error('[Admin user lookup] User record query failed:', userErr);
+      sendError(res, 'Lookup failed: ' + userErr.message, 500);
+      return;
+    }
+    if (!user) { sendError(res, 'User not found', 404); return; }
 
     const { data: authResult, error: authLookupError } = await supabaseAdmin.auth.admin.getUserById(user.id);
     if (authLookupError && authLookupError.status !== 404) {
+      console.error('[Admin user lookup] Auth user detail query failed:', authLookupError);
       sendError(res, 'Failed to load authentication details: ' + authLookupError.message, 500);
       return;
     }
-    const joinedProfile = user.resident_profile;
-    const profile = Array.isArray(joinedProfile) ? joinedProfile[0] || null : joinedProfile || null;
+    const { data: profile, error: profileError } = await supabaseAdmin
+      .from('resident_profile')
+      .select('*')
+      .eq('user_id', user.id)
+      .limit(1)
+      .maybeSingle();
+    if (profileError) {
+      console.error('[Admin user lookup] Resident profile query failed:', profileError);
+      sendError(res, 'Failed to load resident profile: ' + profileError.message, 500);
+      return;
+    }
 
-    console.log('LOOKUP RESULT:', {
+    console.log('Final query result:', {
+      id: user.id,
+      role_id: user.role_id,
+      status: user.status,
+      emailPresent: Boolean(user.email || authResult?.user?.email),
       hasResidentProfile: Boolean(profile),
       residentProfileFields: profile ? Object.keys(profile) : [],
     });
@@ -490,9 +619,11 @@ router.get('/users/lookup', authenticateUser, requireRoles('SUPER_ADMIN'), async
       is_registered_voter: profile?.is_registered_voter === true,
       verification_status: profile?.verification_status || null,
       resident_profile: profile || null,
-      has_profile: !!profile
+      has_profile: !!profile,
+      can_edit_credentials: Number(user.role_id) !== 1,
     }, 'User found.');
   } catch (err: any) {
+    console.error('[Admin user lookup] Unexpected failure:', err);
     sendError(res, 'Unexpected error: ' + err.message, 500);
   }
 });
@@ -656,7 +787,19 @@ router.put('/users/:userId/update-name', authenticateUser, requireRoles('SUPER_A
     }
 
     // --- Fetch old data for diff ---
-    const { data: oldUser } = await supabaseAdmin.from('users').select('full_name, first_name, middle_name, last_name, email, phone, tenant_id').eq('id', userId).single();
+    const { data: oldUser, error: oldUserError } = await supabaseAdmin
+      .from('users')
+      .select('full_name, first_name, middle_name, last_name, email, phone, tenant_id, role_id')
+      .eq('id', userId)
+      .single();
+    if (oldUserError || !oldUser) {
+      sendError(res, 'Failed to load the target user account.', 500);
+      return;
+    }
+    if (Number(oldUser.role_id) === 1) {
+      sendError(res, 'Cannot modify Super Admin credentials.', 403);
+      return;
+    }
     const { data: oldProfile, error: oldProfileError } = await supabaseAdmin
       .from('resident_profile')
       .select('birthdate, address, sex, is_registered_voter, zone, civil_status, marital_status, educational_status, school, course, year_level, employment_status, scholar_status, scholarship_type')
@@ -1875,7 +2018,7 @@ router.get(
     if (userIds.length > 0) {
       const { data: users } = await supabaseAdmin
         .from('users')
-        .select('id, email, full_name, status, tenant_id, roles(role_name), barangay(name)')
+        .select('id, email, full_name, status, tenant_id, role_id, official_role, roles(role_name), barangay(name), resident_profile!resident_profile_user_id_fkey(sex)')
         .in('id', userIds);
       (users || []).forEach((u: any) => { userMap[u.id] = u; });
     }

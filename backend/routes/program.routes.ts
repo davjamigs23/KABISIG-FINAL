@@ -266,7 +266,7 @@ router.get(
       .select(
         user.role === 'YOUTH_CONSTITUENT'
           ? 'users!user_id(full_name, avatar_url)'
-          : 'id, program_id, user_id, tenant_id, status, registered_at, users!user_id(full_name, email, phone, resident_profile!resident_profile_user_id_fkey(zone))'
+          : 'id, program_id, user_id, tenant_id, status, registered_at, users!user_id(full_name, email, phone, resident_profile!resident_profile_user_id_fkey(zone, sex))'
       )
       .eq('program_id', programId)
       .eq('tenant_id', program.tenant_id)
@@ -992,7 +992,7 @@ router.get(
 
     const { data, error } = await supabaseAdmin
       .from('program_attendance')
-      .select('id, program_id, user_id, tenant_id, checked_in_at, qr_payload, users!user_id(full_name)')
+      .select('id, program_id, user_id, tenant_id, checked_in_at, qr_payload, users!user_id(full_name, resident_profile!resident_profile_user_id_fkey(sex))')
       .eq('program_id', programId)
       .eq('tenant_id', program.tenant_id)
       .order('checked_in_at', { ascending: false });

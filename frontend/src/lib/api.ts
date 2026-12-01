@@ -58,6 +58,7 @@ export interface PublicOfficialRosterEntry {
   status: string;
   official_role: string;
   position: string;
+  sex?: string | null;
   gender_title: string;
   avatar_url: string | null;
 }
@@ -782,8 +783,12 @@ class KabisigApiClient {
   async uploadAvatar(base64: string, mime_type: string): Promise<{ success: boolean; data?: any; message?: string }> {
     return await this.request<any>('/users/upload-avatar', { method: 'POST', body: JSON.stringify({ base64, mime_type }) });
   }
-  async lookupUser(identifier: string): Promise<{ success: boolean; data?: any; message?: string }> {
-    return this.request<any>(`/admin/users/lookup?identifier=${encodeURIComponent(identifier)}`, { method: 'GET' });
+  async lookupUser(identifier: string): Promise<{ success: boolean; status?: number; data?: any; message?: string }> {
+    console.log('Sending search term:', identifier);
+    const query = new URLSearchParams({ identifier });
+    const endpoint = `/admin/users/lookup?${query.toString()}`;
+    console.log('Lookup user request URL:', `${API_BASE_URL}${endpoint}`);
+    return this.request<any>(endpoint, { method: 'GET' });
   }
 
   async resendYouthLoginLink(userId: string): Promise<{ success: boolean; data?: any; message?: string }> {

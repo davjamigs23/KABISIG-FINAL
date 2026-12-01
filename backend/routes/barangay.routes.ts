@@ -112,8 +112,10 @@ function canViewSignatorySex(req: Request, barangayId: string): boolean {
   const viewer = (req as unknown as { user?: { role?: string; tenant_id?: string | null } }).user;
   return Boolean(
     viewer
-    && ['BARANGAY_ADMIN', 'SK_OFFICIAL'].includes(viewer.role || '')
-    && viewer.tenant_id === barangayId
+    && (
+      viewer.role === 'SUPER_ADMIN'
+      || (['BARANGAY_ADMIN', 'SK_OFFICIAL'].includes(viewer.role || '') && viewer.tenant_id === barangayId)
+    )
   );
 }
 // GET /api/barangays - Public/Authenticated: List all 27 Naga City permanently seeded barangays

@@ -1,7 +1,20 @@
 import { formatPhilippineDate } from './dateUtils';
+import { formatOfficialName } from './officialFormatting';
 
 export function openPrintableReport(title: string, subtitle: string, columns: string[], data: string[][], meta: any = {}) {
   const today = formatPhilippineDate(new Date(), 'en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  const preparedBy = formatOfficialName(meta.preparedByUser || {
+    full_name: meta.preparedByName || 'Authorized Official',
+    sex: meta.preparedBySex,
+    role_id: meta.preparedByRoleId,
+    official_role: meta.preparedByOfficialRole || meta.preparedByTitle,
+  });
+  const approvedBy = formatOfficialName(meta.approvedByUser || {
+    full_name: meta.approvedByName || 'SK Chairperson',
+    sex: meta.approvedBySex,
+    role_id: meta.approvedByRoleId ?? (String(meta.approvedByTitle || '').toLowerCase().includes('federation president') ? 1 : 2),
+    official_role: meta.approvedByOfficialRole || meta.approvedByTitle || 'SK Chairperson',
+  });
   
   // Build the table rows
   const trs = data.map(row => `<tr>${row.map(cell => `<td>${cell || '—'}</td>`).join('')}</tr>`).join('');
@@ -57,13 +70,13 @@ export function openPrintableReport(title: string, subtitle: string, columns: st
         <div class="signature">
           <p>Prepared by:</p>
           <div style="height: 40px;"></div>
-          <div class="line"><strong>${meta.preparedByName || 'Authorized Official'}</strong></div>
+          <div class="line"><strong>${preparedBy}</strong></div>
           <div class="title">${meta.preparedByTitle || 'Position / Title'}</div>
         </div>
         <div class="signature">
           <p>Approved by:</p>
           <div style="height: 40px;"></div>
-          <div class="line"><strong>${meta.approvedByName || 'SK Chairperson'}</strong></div>
+          <div class="line"><strong>${approvedBy}</strong></div>
           <div class="title">${meta.approvedByTitle || 'SK Chairperson'}</div>
         </div>
       </div>

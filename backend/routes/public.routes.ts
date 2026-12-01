@@ -392,6 +392,7 @@ router.get('/officials', async (_req: Request, res: Response): Promise<void> => 
       status: string;
       official_role: string;
       position: string;
+      sex: string | null;
       gender_title: string;
       avatar_url: string | null;
     }>;
@@ -422,6 +423,7 @@ router.get('/officials', async (_req: Request, res: Response): Promise<void> => 
       status: official.status,
       official_role: officialRole,
       position: officialRole,
+      sex: profileSexByUserId.get(official.id) || null,
       gender_title: profileSexByUserId.get(official.id) === 'Male'
         ? 'Mr.'
         : profileSexByUserId.get(official.id) === 'Female'
@@ -452,6 +454,7 @@ router.get('/officials', async (_req: Request, res: Response): Promise<void> => 
       status: official.status,
       official_role: official.official_role,
       position: official.position,
+      sex: official.sex,
       gender_title: official.gender_title,
       avatar_url: official.avatar_url,
     });

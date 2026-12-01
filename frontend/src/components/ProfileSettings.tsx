@@ -3,6 +3,7 @@ import { User, MapPin, Mail, Phone, Calendar, VenusAndMars, X, Loader2, Camera, 
 import { kabisigApi } from '../lib/api';
 import ImageCropModal from './ImageCropModal';
 import { splitFullName } from '../lib/name';
+import { formatOfficialName } from '../lib/officialFormatting';
 
 export default function ProfileSettings() {
   const [user, setUser] = useState<any>(null);
@@ -26,6 +27,8 @@ export default function ProfileSettings() {
         const parsedName = splitFullName(fullName);
         const mergedUser = {
           ...u,
+          role_id: u?.role_id ?? profile?.role_id,
+          official_role: u?.official_role || profile?.official_role,
           first_name: u?.first_name || profile?.first_name || parsedName.first_name,
           middle_name: u?.middle_name || profile?.middle_name || parsedName.middle_name,
           last_name: u?.last_name || profile?.last_name || parsedName.last_name,
@@ -57,15 +60,15 @@ export default function ProfileSettings() {
     const base = user.first_name
       ? [user.first_name, user.middle_name, user.last_name, user.suffix].filter(Boolean).join(' ')
       : (user.full_name || '');
-    if (user.full_name && user.full_name.startsWith('Hon.') && !base.startsWith('Hon.')) {
-      return 'Hon. ' + base;
-    }
-    return base;
+    return formatOfficialName({
+      ...user,
+      full_name: base,
+      sex: user.sex || user.resident_profile?.sex,
+    });
   };
 
   const getRole = () => {
-    const meta = user?.user_metadata || {};
-    const s = String(meta.official_role || user?.official_position || meta.role || user?.role || '');
+    const s = String(user?.official_role || user?.official_position || user?.role || '');
     if (s.includes('Secretary')) return 'SK Secretary';
     if (s.includes('Treasurer')) return 'SK Treasurer';
     if (s.includes('Kagawad')) return 'SK Kagawad';

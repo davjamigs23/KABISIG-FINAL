@@ -1,5 +1,5 @@
 import { formatCurrencyInput } from '../lib/utils';
-import { formatOfficialName, getFormattedName } from '../lib/officialFormatting';
+import { formatOfficialName } from '../lib/officialFormatting';
 import { formatBirthdate, formatPhilippineDate, formatPhilippineDateTime, getPhilippineDateString } from '../lib/dateUtils';
 import { generateBudgetUtilizationReport } from '../lib/pdfReports';
 import ProfileSettings from './ProfileSettings';
@@ -346,17 +346,18 @@ export default function BarangayAdminPages({
         ]),
         {
           barangay: currentBarangay?.name,
-          preparedByName: getFormattedName({
+          preparedByUser: {
             ...currentUser,
             full_name: currentUser?.full_name || 'SK Chairperson',
             role_id: currentUser?.role_id ?? 2,
             official_role: currentUser?.official_role || currentUser?.position || 'SK Chairperson',
-          }),
+            sex: currentUser?.sex || currentUser?.resident_profile?.sex,
+          },
           preparedByTitle: 'SK Chairperson',
-          approvedByName: getFormattedName({
+          approvedByUser: {
             full_name: federationPresidentName || 'SK Federation President',
             role_id: 1,
-          }),
+          },
           approvedByTitle: 'SK Federation President'
         }
       );
@@ -512,7 +513,7 @@ export default function BarangayAdminPages({
 
         <div class="footer">
           <div class="sign-box">
-            <div class="sign-line"><strong>${escapeHtml(getFormattedName({
+            <div class="sign-line"><strong>            ${escapeHtml(formatOfficialName({
               ...currentUser,
               full_name: currentUser?.full_name || currentBarangay?.chairperson || 'SK Chairperson',
               role_id: currentUser?.role_id ?? 2,
@@ -521,7 +522,7 @@ export default function BarangayAdminPages({
             <div class="sign-title">Prepared by · SK Chairperson</div>
           </div>
           <div class="sign-box">
-            <div class="sign-line"><strong>${escapeHtml(getFormattedName({
+            <div class="sign-line"><strong>            ${escapeHtml(formatOfficialName({
               full_name: federationPresidentName || 'SK Federation President',
               role_id: 1,
             }))}</strong></div>
@@ -1920,7 +1921,11 @@ return (
                         <tbody className="divide-y divide-slate-100">{progRegs.map((r: any) => {
                             const u = Array.isArray(r.users) ? r.users[0] : r.users;
                             const rp = Array.isArray(u?.resident_profile) ? u.resident_profile[0] : u?.resident_profile;
-                            const displayName = u?.full_name || r.participantName || 'Unknown';
+                            const displayName = formatOfficialName({
+                              full_name: u?.full_name || r.participantName || 'Unknown',
+                              sex: rp?.sex,
+                              role_id: 4,
+                            });
                             const zone = rp?.zone || '—';
                             const contact = u?.phone || '—';
                             const isAttended = modalAttendance.some(attendance => attendance.user_id === r.user_id);
@@ -2298,8 +2303,8 @@ return (
                 ...pendingRegistrations.map(profile => ({
                   id: `registration-${profile.id}`,
                   title: profile.is_demoted
-                    ? `Re-verification required: ${profile.name}`
-                    : `Registration request from ${profile.name}`,
+                    ? `Re-verification required: ${formatOfficialName({ ...profile, full_name: profile.full_name || profile.name, role_id: 4 })}`
+                    : `Registration request from ${formatOfficialName({ ...profile, full_name: profile.full_name || profile.name, role_id: 4 })}`,
                   message: profile.is_demoted
                     ? 'Former SK Chairperson (demoted) · Awaiting profile and ID re-verification.'
                     : `Requested role: ${profile.registeredRole || 'Youth Constituent'} · Registered ${profile.dateRegistered}`,
@@ -2611,7 +2616,7 @@ return (
                   <div className="space-y-1 max-h-48 overflow-y-auto">
                     {underservedYouth.slice(0, 8).map(y => (
                       <div key={y.id} className="flex justify-between items-center text-xs py-1.5 border-b border-slate-50">
-                        <span className="font-bold text-slate-700 truncate">{y.name}</span>
+                        <span className="font-bold text-slate-700 truncate">{formatOfficialName({ ...y, full_name: y.full_name || y.name, role_id: 4 })}</span>
                         <span className="text-[10px] text-slate-400 font-mono flex-shrink-0 ml-2">{y.zone || 'Not Specified'}</span>
                       </div>
                     ))}
@@ -2633,7 +2638,7 @@ return (
                   <div className="space-y-1 max-h-48 overflow-y-auto">
                     {overBenefitedYouth.slice(0, 8).map(y => (
                       <div key={y.id} className="flex justify-between items-center text-xs py-1.5 border-b border-slate-50">
-                        <span className="font-bold text-slate-700 truncate">{y.name}</span>
+                        <span className="font-bold text-slate-700 truncate">{formatOfficialName({ ...y, full_name: y.full_name || y.name, role_id: 4 })}</span>
                         <span className="text-[10px] font-extrabold text-rose-700 flex-shrink-0 ml-2">{y.programCount} programs</span>
                       </div>
                     ))}
@@ -2688,7 +2693,7 @@ return (
                             {isPendingYouthReview(p) && p.userId ? (
                               <input
                                 type="checkbox"
-                                aria-label={`Select ${p.name}`}
+                                aria-label={`Select ${formatOfficialName({ ...p, full_name: p.full_name || p.name, role_id: 4 })}`}
                                 checked={selectedYouthIds.has(p.userId)}
                                 disabled={isBulkReviewingYouth}
                                 onChange={(event) => {
@@ -2706,7 +2711,7 @@ return (
                             <div className="flex items-start gap-2 min-w-0">
                               <ProfileAvatar name={p.name} src={p.profilePic} alt={p.name} className="w-7 h-7 shrink-0 rounded-full border border-slate-100" />
                               <div className="min-w-0">
-                                <span className="block break-words font-bold">{p.name}</span>
+                                <span className="block break-words font-bold">{formatOfficialName({ ...p, full_name: p.full_name || p.name, role_id: 4 })}</span>
                                 {p.is_age_out && (
                                   <span className="mt-1 inline-block rounded bg-rose-100 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-rose-800">
                                     Age Out (Inactive)
@@ -3746,7 +3751,7 @@ return (
                 </div>)}
                 {reportSubTab === 'accomplishments' && (<div className="grid grid-cols-1 sm:grid-cols-3 gap-4"><div className="p-4 bg-emerald-50/60 rounded-xl border border-emerald-100 text-center"><span className="text-2xl font-black text-emerald-800 block">{Number(youthProfiles.length || 0).toLocaleString()}</span><span className="text-[10px] font-bold text-emerald-600 uppercase block mt-1">Total Registrations</span></div><div className="p-4 bg-blue-50/60 rounded-xl border border-blue-100 text-center"><span className="text-2xl font-black text-[#091d64] block">{programs.filter(p => p.status === 'Completed').length}</span><span className="text-[10px] font-bold text-blue-600 uppercase block mt-1">Completed Programs</span></div><div className="p-4 bg-amber-50/60 rounded-xl border border-amber-100 text-center"><span className="text-2xl font-black text-amber-800 block">{documents.length}</span><span className="text-[10px] font-bold text-amber-600 uppercase block mt-1">Documented Reports</span></div></div>)}
                 {reportSubTab === 'beneficiaries' && (<div className="border border-slate-100 rounded-xl">
-                  <div className="w-full overflow-x-auto block"><table className="w-full text-left text-xs min-w-[600px]"><thead className="bg-[#091d64] text-white text-[10px] font-bold uppercase"><tr><th className="px-4 py-3 whitespace-nowrap">Name</th><th className="px-4 py-3 whitespace-nowrap">Zone</th><th className="px-4 py-3 whitespace-nowrap">Status</th></tr></thead><tbody className="divide-y divide-slate-100">{youthProfiles.slice(0, 50).map(y => <tr key={y.id}><td className="px-4 py-3 font-bold whitespace-nowrap">{y.name}</td><td className="px-4 py-3 text-slate-500 whitespace-nowrap">{y.zone || 'Not Specified'}</td><td className="px-4 py-3 whitespace-nowrap">{y.status}</td></tr>)}</tbody></table></div>
+                  <div className="w-full overflow-x-auto block"><table className="w-full text-left text-xs min-w-[600px]"><thead className="bg-[#091d64] text-white text-[10px] font-bold uppercase"><tr><th className="px-4 py-3 whitespace-nowrap">Name</th><th className="px-4 py-3 whitespace-nowrap">Zone</th><th className="px-4 py-3 whitespace-nowrap">Status</th></tr></thead><tbody className="divide-y divide-slate-100">{youthProfiles.slice(0, 50).map(y => <tr key={y.id}><td className="px-4 py-3 font-bold whitespace-nowrap">{formatOfficialName({ ...y, full_name: y.full_name || y.name, role_id: 4 })}</td><td className="px-4 py-3 text-slate-500 whitespace-nowrap">{y.zone || 'Not Specified'}</td><td className="px-4 py-3 whitespace-nowrap">{y.status}</td></tr>)}</tbody></table></div>
                 </div>)}
                                 {reportSubTab === 'demographics' && (
                   <div className="space-y-4">
@@ -4169,7 +4174,7 @@ return (
             <div className="bg-[#091d64] text-white p-5 border-b-4 border-[#fbbf24] flex items-center justify-between">
               <div>
                 <h3 className="font-extrabold text-lg">Katipunan ng Kabataan Profile Verification</h3>
-                <p className="text-xs text-slate-300">Desk inspection for {inspectProfile.name}</p>
+                <p className="text-xs text-slate-300">Desk inspection for {formatOfficialName({ ...inspectProfile, full_name: inspectProfile.full_name || inspectProfile.name, role_id: 4 })}</p>
               </div>
               <button 
                 onClick={() => { setInspectProfile(null); setShowRejectField(false); }}
@@ -4205,7 +4210,7 @@ return (
               <div className="flex items-center gap-4 border-b pb-4">
                 <ProfileAvatar name={inspectProfile.name} src={inspectProfile.profilePic} alt={inspectProfile.name} className="w-16 h-16 rounded-full border border-slate-100 shadow-2xs" />
                 <div>
-                  <h4 className="text-xl font-bold text-slate-800 leading-none">{inspectProfile.name}</h4>
+                  <h4 className="text-xl font-bold text-slate-800 leading-none">{formatOfficialName({ ...inspectProfile, full_name: inspectProfile.full_name || inspectProfile.name, role_id: 4 })}</h4>
                   <span className="text-xs text-slate-400 font-mono font-bold mt-1 inline-block">ID: {inspectProfile.id}</span>
                 </div>
               </div>
@@ -4448,7 +4453,7 @@ return (
             <header className="sticky top-0 flex items-center justify-between border-b border-slate-200 bg-white p-5">
               <div>
                 <h3 className="text-lg font-extrabold text-[#091d64]">Youth Engagement History</h3>
-                <p className="mt-1 text-xs text-slate-500">{historyYouth.name}</p>
+                <p className="mt-1 text-xs text-slate-500">{formatOfficialName({ ...historyYouth, full_name: historyYouth.full_name || historyYouth.name, role_id: 4 })}</p>
               </div>
               <button type="button" onClick={() => setHistoryYouth(null)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Close youth history">
                 <X className="h-5 w-5" />
@@ -4556,7 +4561,13 @@ return (
                     id: saved.id,
                     title: saved.title,
                     category: newDocForm.category,
-                    uploadedBy: currentUser?.full_name || `Hon. SK Chairperson (${currentBarangay?.name || 'Barangay'})`,
+                    uploadedBy: formatOfficialName({
+                      ...currentUser,
+                      full_name: currentUser?.full_name || `SK Chairperson (${currentBarangay?.name || 'Barangay'})`,
+                      sex: currentUser?.sex || currentUser?.resident_profile?.sex,
+                      role_id: currentUser?.role_id ?? 2,
+                      official_role: currentUser?.official_role || 'SK Chairperson',
+                    }),
                     uploadedDate: saved.created_at ? formatPhilippineDate(saved.created_at) : formatPhilippineDate(new Date()),
                     fileSize: `${(selectedUploadFile.size / (1024 * 1024)).toFixed(2)} MB`,
                     status: 'Pending',

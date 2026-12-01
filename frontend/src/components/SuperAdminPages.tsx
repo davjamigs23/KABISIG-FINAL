@@ -1,11 +1,12 @@
 import NotificationMenu from './NotificationMenu';
 import { formatPhilippineDate, formatPhilippineDateTime } from '../lib/dateUtils';
 /* PDF Export Available */ import { generateBudgetUtilizationReport } from '../lib/pdfReports';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import ProfileSettings from './ProfileSettings';
 import AuditLogAccordion from './AuditLogAccordion';
 import { formatOfficialName } from '../lib/officialFormatting';
+import { splitFullName } from '../lib/name';
 import { 
   LayoutDashboard, Building2, BarChart3, History, 
   Plus, Edit2, Search, Filter, Download, FileSpreadsheet,
@@ -58,6 +59,11 @@ const isDisplayedOfficial = (official: any) => {
     && !/(pending|invitation|\bsk official\b)/i.test(name)
   );
 };
+
+const isActiveOfficial = (official: any) =>
+  official?.status === 'active'
+  && official?.setup_completed === true
+  && [2, 3].includes(Number(official?.role_id));
 
 interface SuperAdminPagesProps {
   barangays: BarangayTenant[];
@@ -176,8 +182,10 @@ useEffect(() => {
   const [typoTargetUserId, setTypoTargetUserId] = useState('');
   const [typoTargetUser, setTypoTargetUser] = useState<{
     role_id: number;
+    official_role: string | null;
     status: string | null;
     verification_status: string | null;
+    can_edit_credentials: boolean;
   } | null>(null);
   const [typoHasProfile, setTypoHasProfile] = useState(false);
   const [typoUserProfile, setTypoUserProfile] = useState<{ is_registered_voter: boolean } | null>(null);
@@ -188,48 +196,47 @@ useEffect(() => {
     clearTypoLookupResult();
     setIsSearching(true);
     try {
-      const res = await kabisigApi.lookupUser(searchValue.trim());
+      console.log('Sending search term:', searchValue);
+      const res = await kabisigApi.lookupUser(searchValue);
       if (!res.success || !res.data) {
         clearTypoLookupResult();
-        setSearchBanner({ type: 'error', text: 'User not found.' });
+        const message = res.status === 404
+          ? 'User not found.'
+          : res.status && res.status >= 500
+            ? `Server error while searching (HTTP ${res.status}). ${res.message || 'Please try again.'}`
+            : res.message || 'Unable to search for this user.';
+        setSearchBanner({ type: 'error', text: message });
         return;
       }
 
       const user = res.data.user || res.data;
       if (!user.id) {
         clearTypoLookupResult();
-        setSearchBanner({ type: 'error', text: 'User not found.' });
+        setSearchBanner({ type: 'error', text: 'The server returned an invalid user record.' });
         return;
       }
       const roleId = Number(user.role_id);
-      if (String(user.status || '').trim().toLowerCase() === 'pending') {
-        clearTypoLookupResult();
-        if (roleId === 4) {
-          showPopup('This Youth Constituent is still pending SK Chairperson approval.', 'warning');
-        } else if ([2, 3].includes(roleId)) {
-          showPopup('This SK Official is still in Pending Invite status.', 'warning');
-        } else {
-          showPopup('This user account is still pending approval.', 'warning');
-        }
-        return;
-      }
       setIsEditingCreds(false);
       const joinedProfile = user.resident_profile;
       const profile = Array.isArray(joinedProfile) ? joinedProfile[0] || null : joinedProfile || null;
       setTypoTargetUserId(user.id);
       setTypoTargetUser({
-        role_id: Number(user.role_id),
+        role_id: roleId,
+        official_role: user.official_role || null,
         status: user.status || null,
         verification_status: profile?.verification_status || user.verification_status || null,
+        can_edit_credentials: user.can_edit_credentials !== false,
       });
       setTypoHasProfile(Boolean(profile || user.has_profile));
       setTypoUserProfile({
         is_registered_voter: profile?.is_registered_voter === true || user.is_registered_voter === true,
       });
-      const firstName = String(user.first_name || '').trim();
-      const middleName = String(user.middle_name || '').trim();
-      const lastName = String(user.last_name || '').trim();
-      const suffix = String(user.suffix || '').trim();
+      const currentFullName = String(user.full_name || '').trim().replace(/^(Hon\.|Mr\.|Ms\.|Mrs\.)\s*/i, '');
+      const parsedName = splitFullName(currentFullName);
+      const firstName = String(user.first_name || parsedName.first_name || '').trim();
+      const middleName = String(user.middle_name || parsedName.middle_name || '').trim();
+      const lastName = String(user.last_name || parsedName.last_name || '').trim();
+      const suffix = String(user.suffix || parsedName.suffix || '').trim();
 
       setTypoFirstName(firstName);
       setTypoMiddleName(middleName);
@@ -251,7 +258,7 @@ useEffect(() => {
       setTypoEmploymentStatus(profile?.employment_status || '');
       setTypoScholarStatus(profile?.scholar_status || '');
       setTypoScholarshipType(profile?.scholarship_type || profile?.scholarship_source || '');
-      setTypoFullName(String(user.full_name || '').trim() || [firstName, middleName, lastName, suffix].filter(Boolean).join(' '));
+      setTypoFullName([firstName, middleName, lastName, suffix].filter(Boolean).join(' ') || currentFullName);
       setSearchBanner({ type: 'success', text: 'User account found!' });
     } catch (err: any) {
       clearTypoLookupResult();
@@ -311,6 +318,14 @@ useEffect(() => {
   const [searchBanner, setSearchBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const hasScholarStatus = /\bscholar\b/i.test(typoScholarStatus)
     && !/\b(?:not|non)[-\s]+scholar\b/i.test(typoScholarStatus);
+  const credentialRoleLabel = (() => {
+    if (!typoTargetUser) return '';
+    if (typoTargetUser.role_id === 1) return 'Super Admin';
+    if (typoTargetUser.role_id === 2) return 'Barangay Admin / SK Chairperson';
+    if (typoTargetUser.role_id === 3) return typoTargetUser.official_role || 'SK Official';
+    if (typoTargetUser.role_id === 4) return 'Youth Constituent';
+    return `Role ${typoTargetUser.role_id}`;
+  })();
   const clearTypoLookupResult = () => {
     setIsEditingCreds(false);
     setTypoTargetUserId('');
@@ -456,6 +471,13 @@ useEffect(() => {
   const [allOfficialsLoading, setAllOfficialsLoading] = useState(false);
   const [allOfficialsError, setAllOfficialsError] = useState<string | null>(null);
   const [allOfficialsSearch, setAllOfficialsSearch] = useState('');
+  const activeAllOfficialsRoster = allOfficialsRoster.filter(isActiveOfficial);
+  const activeChairpersonCount = activeAllOfficialsRoster.filter(
+    (official) => Number(official.role_id) === 2
+  ).length;
+  const activeSkOfficialCount = activeAllOfficialsRoster.filter(
+    (official) => Number(official.role_id) === 3
+  ).length;
 
   const normalizedInviteOfficialEmail = inviteOfficialEmail.trim().toLowerCase();
   const roleCapacityOfficials = Array.isArray(roleCapacity?.officials)
@@ -1351,6 +1373,10 @@ useEffect(() => {
       showPopup('Search for a user before updating credentials.');
       return;
     }
+    if (typoTargetUser?.can_edit_credentials === false) {
+      showPopup('Super Admin credentials cannot be modified from this screen.');
+      return;
+    }
     if (typoPhone && !/^09\d{9}$/.test(typoPhone)) {
       showPopup('Phone number must be exactly 11 digits and start with 09 (e.g., 09171234567).');
       return;
@@ -1611,7 +1637,7 @@ useEffect(() => {
               items={notifications}
             />
             <UserMenu avatarUrl={currentUser?.avatar_url} onNavigateProfile={() => setActiveMenu('profile')} 
-              userName={currentUser?.full_name || 'Federation President'}
+              userName={formatOfficialName({ ...currentUser, full_name: currentUser?.full_name || 'Federation President', role_id: 1 })}
               role="SK Federation President"
               onLogout={onLogout}
             />
@@ -1882,7 +1908,9 @@ useEffect(() => {
                                 <span className="text-xs font-medium text-slate-800">
                                   {isPendingChair(b.chairpersonUser)
                                     ? 'Pending Invite'
-                                    : (b.chairpersonUser?.full_name || 'Unassigned')}
+                                    : b.chairpersonUser
+                                      ? formatOfficialName({ ...b.chairpersonUser, role_id: 2, official_role: 'SK Chairperson' })
+                                      : 'Unassigned'}
                                 </span>
                                 {b.chairpersonUser && (
                                   <span className={`shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
@@ -2417,12 +2445,21 @@ useEffect(() => {
                       {!restrictionsLoading && restrictions.length === 0 && (
                         <tr><td colSpan={6} className="p-6 text-center text-slate-400 font-bold whitespace-nowrap">No restrictions found.</td></tr>
                       )}
-                      {!restrictionsLoading && restrictions.map((r: any) => (
+                      {!restrictionsLoading && restrictions.map((r: any) => {
+                        const restrictedUser = Array.isArray(r.users) ? r.users[0] : r.users;
+                        const residentProfile = Array.isArray(restrictedUser?.resident_profile)
+                          ? restrictedUser.resident_profile[0]
+                          : restrictedUser?.resident_profile;
+                        return (
                         <tr key={r.id} className="hover:bg-slate-50/50">
                           <td className="p-3 font-mono text-slate-400 whitespace-nowrap">{formatPhilippineDateTime(r.created_at)}</td>
                           <td className="p-3 whitespace-nowrap">
-                            <span className="font-bold text-slate-800 block">{r.users?.full_name || 'Unknown'}</span>
-                            <span className="text-[10px] text-slate-400">{r.users?.email}</span>
+                            <span className="font-bold text-slate-800 block">{formatOfficialName({
+                              ...restrictedUser,
+                              full_name: restrictedUser?.full_name || 'Unknown',
+                              sex: residentProfile?.sex,
+                            })}</span>
+                            <span className="text-[10px] text-slate-400">{restrictedUser?.email}</span>
                           </td>
                           <td className="p-3 whitespace-nowrap">
                             <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
@@ -2451,7 +2488,8 @@ useEffect(() => {
                             )}
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -2716,7 +2754,7 @@ useEffect(() => {
               )}
               {!officialsRosterLoading && !officialsRosterError && officialsRoster && (
                 (() => {
-                  const activeOfficials = dedupeOfficials(officialsRoster.filter(isDisplayedOfficial));
+                  const activeOfficials = dedupeOfficials(officialsRoster.filter(isActiveOfficial));
                   const groups = [
                     {
                       title: 'SK Chairperson',
@@ -2743,54 +2781,49 @@ useEffect(() => {
                   ];
 
                   return groups.map((group) => (
-                  <section key={group.title}>
-                    <h4 className="mb-2 border-b border-slate-100 pb-2 text-xs font-black uppercase tracking-wide text-slate-500">
-                      {group.title}
-                    </h4>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {group.members.length > 0 ? (
-                        group.members.map((person: any) => {
-                          const statusBadge = getOfficialStatusBadge(person);
-                          const isPending = person.status !== 'active' || person.setup_completed !== true;
-
-                          return (
+                  <Fragment key={group.title}>
+                    {group.title === 'SK Chairperson' && (
+                      <p className="mb-1 rounded-lg bg-blue-50 px-3 py-2 text-xs font-bold text-[#091d64]">
+                        Total Active Officials: {activeOfficials.length}
+                      </p>
+                    )}
+                    <section>
+                      <h4 className="mb-2 border-b border-slate-100 pb-2 text-xs font-black uppercase tracking-wide text-slate-500">
+                        {group.title}
+                      </h4>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {group.members.length > 0 ? (
+                          group.members.map((person: any) => {
+                            const statusBadge = getOfficialStatusBadge(person);
+                            return (
                             <div key={person.id} className="flex min-w-0 items-center gap-3 rounded-xl border border-slate-200 p-3">
-                              {!isPending && person.avatar_url ? (
+                              {person.avatar_url ? (
                                 <img src={person.avatar_url} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
                               ) : (
                                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-sm font-black text-[#091d64]">
-                                  {getInitial(isPending ? 'Pending Invitation' : person.full_name)}
+                                  {getInitial(person.full_name)}
                                 </div>
                               )}
                               <div className="min-w-0">
                                 <p className="flex items-center gap-2 text-sm font-bold text-slate-800">
-                                  <span className="truncate">{isPending ? 'Pending Invitation' : formatOfficialName(person)}</span>
+                                  <span className="truncate">{formatOfficialName(person)}</span>
                                 </p>
                                 <p className="truncate text-xs text-slate-500">{person.email || 'No email recorded'}</p>
                                 <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold capitalize ${statusBadge.className}`}>
                                   {statusBadge.label}
                                 </span>
-                                {isPending && (
-                                  <button
-                                    type="button"
-                                    disabled={isResendingOfficialId === person.id}
-                                    onClick={() => void handleResendOfficialInvitation(person)}
-                                    className="ml-2 rounded-md bg-[#091d64] px-2 py-1 text-[9px] font-bold text-white disabled:opacity-50"
-                                  >
-                                    {isResendingOfficialId === person.id ? 'Sending...' : 'Resend Invitation'}
-                                  </button>
-                                )}
                               </div>
                             </div>
-                          );
-                        })
-                      ) : (
-                        <p className="text-xs text-slate-400 italic py-2 px-3 sm:col-span-2">
-                          No {group.title} assigned yet
-                        </p>
-                      )}
-                    </div>
-                  </section>
+                            );
+                          })
+                        ) : (
+                          <p className="text-xs text-slate-400 italic py-2 px-3 sm:col-span-2">
+                            No {group.title} assigned yet
+                          </p>
+                        )}
+                      </div>
+                    </section>
+                  </Fragment>
                   ));
                 })()
               )}
@@ -2811,6 +2844,10 @@ useEffect(() => {
               <div>
                 <h3 className="text-base font-black">All Barangay Officials</h3>
                 <p className="mt-1 text-xs text-blue-100">Chairpersons and SK officials across Naga City</p>
+                <div className="mt-2 flex flex-wrap gap-2 text-[10px] font-bold">
+                  <span className="rounded-full bg-white/15 px-2.5 py-1">Active SK Chairpersons: {activeChairpersonCount}</span>
+                  <span className="rounded-full bg-white/15 px-2.5 py-1">Active SK Officials: {activeSkOfficialCount}</span>
+                </div>
               </div>
               <button type="button" onClick={() => setShowAllOfficialsModal(false)} aria-label="Close all Barangay officials">
                 <X className="h-5 w-5" />
@@ -2843,14 +2880,14 @@ useEffect(() => {
                 if (!search || barangay.name.toLowerCase().includes(search)) return true;
                 return allOfficialsRoster.some((official) =>
                   String(official.tenant_id) === String(barangay.id)
-                  && isDisplayedOfficial(official)
+                  && isActiveOfficial(official)
                   && [official.full_name, official.first_name, official.middle_name, official.last_name, official.email, official.official_role, official.position]
                     .some((value) => String(value || '').toLowerCase().includes(search))
                 );
               }).map((barangay) => {
                 const officials = dedupeOfficials(allOfficialsRoster.filter((official) =>
                   String(official.tenant_id) === String(barangay.id)
-                  && isDisplayedOfficial(official)
+                  && isActiveOfficial(official)
                 )).map((official) => ({
                   ...official,
                   official_role: official.official_role || (Number(official.role_id) === 2 ? 'SK Chairperson' : official.position || 'SK Official'),
@@ -3495,7 +3532,9 @@ useEffect(() => {
                       SK CHAIRPERSON
                     </span>
                     <span className="block text-sm font-medium text-slate-800 break-words leading-tight">
-                      {editingBarangay?.chairpersonUser?.full_name || 'Unassigned'}
+                      {editingBarangay?.chairpersonUser
+                        ? formatOfficialName({ ...editingBarangay.chairpersonUser, role_id: 2, official_role: 'SK Chairperson' })
+                        : 'Unassigned'}
                     </span>
                     <span className="block text-[10px] text-slate-500 truncate mt-1">
                       {editingBarangay?.chairpersonEmail || 'No email recorded'}
@@ -3851,9 +3890,9 @@ useEffect(() => {
             <form onSubmit={e => { e.preventDefault(); void handleUpdateCredentials(); }} className="space-y-4">
               
               <div>
-                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Search by Name, Email, Role, or User ID</label>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Search by Name, Email, or User ID</label>
                 <div className="flex gap-2">
-                  <input required type="text" value={typoUserId} onChange={e => { setTypoUserId(e.target.value); setSearchBanner(null); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); handleLookupUser(); } }} className="flex-1 border border-slate-200 rounded-lg p-2.5 text-xs" placeholder="Exact email, phone number, or full name" />
+                  <input required type="text" value={typoUserId} onChange={e => { setTypoUserId(e.target.value); setSearchBanner(null); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); handleLookupUser(); } }} className="flex-1 border border-slate-200 rounded-lg p-2.5 text-xs" placeholder="Email, name, or partial/exact user ID" />
                   <button type="button" onClick={(e) => { e.preventDefault(); handleLookupUser(); }} disabled={isSearching} className="px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-lg border border-slate-200 transition-colors disabled:opacity-50">
                     {isSearching ? '...' : 'Search'}
                   </button>
@@ -3868,10 +3907,28 @@ useEffect(() => {
                 )}
               </div>
 
+              {typoTargetUser && (
+                <div className="grid grid-cols-1 gap-3 rounded-lg border border-blue-100 bg-blue-50/60 p-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Current Role</label>
+                    <input type="text" value={credentialRoleLabel} readOnly className="w-full border border-slate-200 rounded-lg bg-white p-2.5 text-xs font-semibold text-slate-700" />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Account Status</label>
+                    <input type="text" value={typoTargetUser.status || 'Not set'} readOnly className="w-full border border-slate-200 rounded-lg bg-white p-2.5 text-xs font-semibold text-slate-700" />
+                  </div>
+                </div>
+              )}
+              {typoTargetUser?.can_edit_credentials === false && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                  This Super Admin account is searchable for review but cannot be edited here.
+                </p>
+              )}
+
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">First Name</label>
-                  <input required type="text" value={typoFirstName} disabled={!isEditingCreds} onChange={e => setTypoFirstName(e.target.value)} className="w-full border border-slate-200 rounded-lg p-2.5 text-xs" />
+                  <input type="text" value={typoFirstName} disabled={!isEditingCreds} onChange={e => setTypoFirstName(e.target.value)} className="w-full border border-slate-200 rounded-lg p-2.5 text-xs" />
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Middle Name</label>
@@ -3879,7 +3936,7 @@ useEffect(() => {
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Last Name</label>
-                  <input required type="text" value={typoLastName} disabled={!isEditingCreds} onChange={e => setTypoLastName(e.target.value)} className="w-full border border-slate-200 rounded-lg p-2.5 text-xs" />
+                  <input type="text" value={typoLastName} disabled={!isEditingCreds} onChange={e => setTypoLastName(e.target.value)} className="w-full border border-slate-200 rounded-lg p-2.5 text-xs" />
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Suffix</label>
@@ -4057,7 +4114,7 @@ useEffect(() => {
                     Cancel
                   </button>
                   {!isEditingCreds ? (
-                    <button type="button" disabled={!typoTargetUserId} onClick={() => setIsEditingCreds(true)} className="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-lg disabled:opacity-50">
+                    <button type="button" disabled={!typoTargetUserId || typoTargetUser?.can_edit_credentials === false} onClick={() => setIsEditingCreds(true)} className="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-lg disabled:opacity-50">
                       Edit Credentials
                     </button>
                   ) : (
