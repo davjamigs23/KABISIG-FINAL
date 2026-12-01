@@ -182,7 +182,6 @@ export default function SuperAdminPages({
   
   const [currentUser, setCurrentUser] = useState<any>(null);
   const isSuperAdminUser = Number(currentUser?.role_id) === 1;
-  const [federationLogoFailed, setFederationLogoFailed] = useState(false);
   
   useEffect(() => {
     const handleFocus = () => {
@@ -1529,12 +1528,9 @@ useEffect(() => {
         <div className="flex items-center gap-2">
           <div className="h-10 px-1.5 rounded-lg bg-white shadow-md ring-1 ring-white/30 flex items-center justify-center overflow-hidden flex-shrink-0">
             <img
-              src={isSuperAdminUser && !federationLogoFailed ? '/logos/skfederation_logo.png' : '/images/Kabisig_logo.png'}
-              alt={isSuperAdminUser && !federationLogoFailed ? 'SK Federation' : 'KABISIG'}
-              className="h-9 w-9 rounded-full bg-white object-contain"
-              onError={() => {
-                if (isSuperAdminUser && !federationLogoFailed) setFederationLogoFailed(true);
-              }}
+              src="/images/Kabisig_logo.png"
+              alt="KABISIG"
+              className="h-9 w-auto object-contain"
             />
           </div>
           <span className="text-[10px] font-bold bg-white/10 px-2 py-0.5 rounded text-amber-300">
@@ -1696,6 +1692,20 @@ useEffect(() => {
         <header className="hidden lg:flex bg-white border-b border-slate-100 h-20 items-center justify-between px-8 flex-shrink-0 z-30">
           <div className="flex flex-col">
             <div className="flex items-center gap-3">
+              {isSuperAdminUser && (
+                <img
+                  src="/logos/skfederation_logo.png"
+                  alt="SK Federation"
+                  className="h-8 w-8 shrink-0 object-contain"
+                  onError={(event) => {
+                    if (!event.currentTarget.src.endsWith('/images/Kabisig_logo.png')) {
+                      event.currentTarget.src = '/images/Kabisig_logo.png';
+                    } else {
+                      event.currentTarget.onerror = null;
+                    }
+                  }}
+                />
+              )}
               <h1 className="font-sans font-bold text-[#091d64] text-2xl tracking-tight leading-none">
                 {activeMenu === 'dashboard' && 'City-Wide Federation Oversight'}
                 {activeMenu === 'barangays' && 'Barangay Tenant Management'}
@@ -1715,12 +1725,7 @@ useEffect(() => {
               userRole="Super Admin"
               items={notifications}
             />
-            <UserMenu
-              avatarUrl={isSuperAdminUser ? '/logos/skfederation_logo.png' : currentUser?.avatar_url}
-              avatarFallbackUrl={isSuperAdminUser ? '/images/Kabisig_logo.png' : undefined}
-              avatarObjectFit={isSuperAdminUser ? 'contain' : 'cover'}
-              lockAvatar={isSuperAdminUser}
-              onNavigateProfile={() => setActiveMenu('profile')}
+            <UserMenu avatarUrl={currentUser?.avatar_url} onNavigateProfile={() => setActiveMenu('profile')}
               userName={formatOfficialName({ ...currentUser, full_name: currentUser?.full_name || 'Federation President', role_id: 1 })}
               role="SK Federation President"
               onLogout={onLogout}
