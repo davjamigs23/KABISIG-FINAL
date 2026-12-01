@@ -63,9 +63,9 @@ export function formatOfficialName(
 
   const isAppointedOfficial = numericRoleId === 3
     && ['sk secretary', 'sk treasurer'].includes(officialPosition);
-  if (isAppointedOfficial || numericRoleId === 4) {
+  if (isAppointedOfficial) {
     if (!biologicalSex) {
-      const warningRole = isAppointedOfficial ? officialPosition : 'youth constituent';
+      const warningRole = officialPosition;
       if (!warnedMissingSexRoles.has(warningRole)) {
         console.warn(`Missing resident_profile.sex for ${warningRole}; defaulting display title to Mr.`);
         warnedMissingSexRoles.add(warningRole);

@@ -6068,7 +6068,7 @@ export default function OfficialPages({
                             <span className="font-bold text-slate-800">{y.educationalLevel} - {y.school || 'N/A'}</span>
                           </td>
                           <td className="px-2 py-2 text-center font-semibold">{y.is_registered_voter === true ? 'Yes' : 'No'}</td>
-                          <td className="px-2 py-2 text-center">
+                          <td className="px-2 py-2 text-center whitespace-nowrap">
                             <span className="inline-flex items-center justify-center px-2 py-1 bg-slate-100 rounded text-slate-700 font-bold text-[10px]">{y.zone || 'N/A'}</span>
                           </td>
                           <td className="px-2 py-2 text-center">
