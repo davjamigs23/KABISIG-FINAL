@@ -375,9 +375,10 @@ export function monitorBudgets(
   }
 
   // Rule C: Program-specific Overspending detection
+  const approvedExpenses = expenses.filter(e => String(e.status || '').trim().toLowerCase() === 'approved');
   for (const prog of programs) {
-    const progExpenses = expenses.filter(e => e.programId === prog.id);
-    const actualSpent = progExpenses.reduce((sum, e) => sum + e.amount, 0);
+    const progExpenses = approvedExpenses.filter(e => e.programId === prog.id);
+    const actualSpent = progExpenses.reduce((sum, e) => sum + Number(e.gross_amount ?? e.amount ?? 0), 0);
     
     if (actualSpent > prog.budgetAllocation) {
       alerts.push({

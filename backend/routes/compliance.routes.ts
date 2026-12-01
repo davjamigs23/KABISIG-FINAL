@@ -69,14 +69,28 @@ router.get('/', authenticateUser, requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 
   }
 
   const now = new Date();
+  const todayDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(now);
+  const philippineDate = (value: string): string => {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? ''
+      : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(date);
+  };
   const list = (records || []) as any[];
 
-  const completed = list.filter(r => r.status === 'Completed');
-  const onTime = completed.filter(r => r.submitted_at && new Date(r.submitted_at) <= new Date(r.due_date));
+  const completed = list.filter(r => ['completed', 'approved'].includes(String(r.status || '').toLowerCase()));
+  const onTime = completed.filter((record) => {
+    if (!record.submitted_at || !record.due_date) return false;
+    const submittedDate = philippineDate(String(record.submitted_at));
+    const dueDate = String(record.due_date).slice(0, 10);
+    return Boolean(submittedDate && submittedDate <= dueDate);
+  });
   const isOverdue = (record: any) => {
     const status = String(record.status || '').toLowerCase();
+    if (['completed', 'approved'].includes(status)) return false;
+    const dueDate = String(record.due_date || '').slice(0, 10);
     return status === 'overdue'
-      || Boolean(status !== 'completed' && record.due_date && new Date(record.due_date) < now);
+      || Boolean(dueDate && dueDate < todayDate);
   };
   const overdue = list.filter(isOverdue);
   const onTimePercent = completed.length > 0 ? Math.round((onTime.length / completed.length) * 100) : null;

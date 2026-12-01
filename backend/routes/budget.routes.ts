@@ -9,9 +9,9 @@ import type { AuthRequest } from '../types/database.types.js';
 // Fix 3A: budget allocation restricted to SK Treasurer (SUPER_ADMIN retains override per RBAC)
 function requireTreasurerOnly(req: any, res: any, next: any): void {
   const u = req?.user;
-  if (u?.role === 'SUPER_ADMIN') { next(); return; }
+  if (u?.role_id === 1) { next(); return; }
   const sub = String(u?.official_role || '').toLowerCase();
-  if (!sub.includes('treasurer')) {
+  if (u?.role_id !== 3 || !sub.includes('treasurer')) {
     sendError(res, 'Budget allocation requires the SK Treasurer role.', 403);
     return;
   }
@@ -20,12 +20,12 @@ function requireTreasurerOnly(req: any, res: any, next: any): void {
 
 function requireExpenseRecorder(req: any, res: any, next: any): void {
   const u = req?.user;
-  if (u?.role === 'SUPER_ADMIN' || u?.role === 'BARANGAY_ADMIN') {
+  if (u?.role_id === 1 || u?.role_id === 2) {
     next();
     return;
   }
   const sub = String(u?.official_role || '').toLowerCase();
-  if (!sub.includes('treasurer')) {
+  if (u?.role_id !== 3 || !sub.includes('treasurer')) {
     sendError(res, 'Expense recording requires the SK Treasurer or Chairperson role.', 403);
     return;
   }

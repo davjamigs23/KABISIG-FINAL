@@ -25,7 +25,7 @@ export async function authenticateUser(req: Request, res: Response, next: NextFu
 
     const { data: profile, error: profileError } = await supabaseAdmin
       .from('users')
-      .select('id, full_name, email, tenant_id, role_id, status, setup_completed, roles(role_name), barangay(name)')
+      .select('id, full_name, email, tenant_id, role_id, status, setup_completed, official_role, roles(role_name), barangay(name)')
       .eq('id', authUser.id)
       .single();
 
@@ -68,7 +68,7 @@ export async function authenticateUser(req: Request, res: Response, next: NextFu
       barangay_name: barangayName,
       status: profile.status,
       setup_completed: profile.setup_completed,
-      official_role: ((authUser.user_metadata as any)?.official_role) || null,
+      official_role: profile.official_role || null,
       app_metadata: authUser.app_metadata || {},
     };
 
@@ -101,7 +101,7 @@ export async function optionalAuthenticateUser(req: Request, res: Response, next
 
     const { data: profile, error: profileError } = await supabaseAdmin
       .from('users')
-      .select('id, full_name, email, tenant_id, role_id, status, setup_completed, roles(role_name), barangay(name)')
+      .select('id, full_name, email, tenant_id, role_id, status, setup_completed, official_role, roles(role_name), barangay(name)')
       .eq('id', authUser.id)
       .single();
 
@@ -131,7 +131,7 @@ export async function optionalAuthenticateUser(req: Request, res: Response, next
       barangay_name: barangayName,
       status: profile.status,
       setup_completed: profile.setup_completed,
-      official_role: ((authUser.user_metadata as any)?.official_role) || null,
+      official_role: profile.official_role || null,
       app_metadata: authUser.app_metadata || {},
     };
 
