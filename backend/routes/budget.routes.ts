@@ -18,10 +18,41 @@ function requireTreasurerOnly(req: any, res: any, next: any): void {
   next();
 }
 
+function requireExpenseRecorder(req: any, res: any, next: any): void {
+  const u = req?.user;
+  if (u?.role === 'SUPER_ADMIN' || u?.role === 'BARANGAY_ADMIN') {
+    next();
+    return;
+  }
+  const sub = String(u?.official_role || '').toLowerCase();
+  if (!sub.includes('treasurer')) {
+    sendError(res, 'Expense recording requires the SK Treasurer or Chairperson role.', 403);
+    return;
+  }
+  next();
+}
+
 const router = express.Router();
 
 function round2(num: number): number {
   return Math.round((num + Number.EPSILON) * 100) / 100;
+}
+
+async function getApprovedGrossSpend(budgetId: string): Promise<{ total: number; error: string | null }> {
+  const pageSize = 1000;
+  let total = 0;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabaseAdmin
+      .from('expense')
+      .select('gross_amount')
+      .eq('budget_id', budgetId)
+      .eq('status', 'approved')
+      .order('id', { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) return { total, error: error.message };
+    for (const expense of data || []) total += Number(expense.gross_amount || 0);
+    if (!data || data.length < pageSize) return { total, error: null };
+  }
 }
 
 type AllocationLimitCheck =
@@ -532,7 +563,7 @@ router.post(
   '/expense',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'), requireTreasurerOnly,
+  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'), requireExpenseRecorder,
   async (req: Request, res: Response): Promise<void> => {
     const parseResult = RecordExpenseSchema.safeParse(req.body);
     if (!parseResult.success) {
@@ -572,7 +603,7 @@ router.post(
     if (program_id) {
       const { data: program, error: programError } = await supabaseAdmin
         .from('program')
-        .select('id')
+        .select('id, title')
         .eq('id', program_id)
         .eq('tenant_id', budget.tenant_id)
         .maybeSingle();
@@ -584,23 +615,16 @@ router.post(
         sendError(res, 'The selected program does not belong to this Barangay.', 422);
         return;
       }
+      budget.program_title = program.title;
     }
 
     const remainingAmount = Number(budget.remaining_amount);
-    if (gross_amount > remainingAmount) {
-      sendError(
-        res,
-        `Budget Overrun: Expense amount (₱${gross_amount.toLocaleString()}) exceeds the remaining balance (₱${remainingAmount.toLocaleString()}) for "${budget.category}".`,
-        422,
-        {
-          gross_amount,
-          allocated_amount: Number(budget.allocated_amount),
-          remaining_amount: remainingAmount,
-          deficit: round2(gross_amount - remainingAmount),
-        }
-      );
+    const previousSpendResult = await getApprovedGrossSpend(budget_id);
+    if (previousSpendResult.error) {
+      sendError(res, `Failed to calculate existing budget expenses: ${previousSpendResult.error}`, 500);
       return;
     }
+    const previousSpent = previousSpendResult.total;
 
     let effectiveTaxRate = 0;
     let taxAmount = 0;
@@ -684,6 +708,79 @@ router.post(
       return;
     }
 
+    let notificationWarning: string | undefined;
+    const currentSpendResult = await getApprovedGrossSpend(budget_id);
+    if (currentSpendResult.error) {
+      notificationWarning = `Expense was saved, but Super Admin budget alert calculation failed: ${currentSpendResult.error}`;
+      console.error('[BUDGET EXCEEDED ALERT] Failed to calculate total spending:', currentSpendResult.error);
+    } else {
+      const totalSpent = currentSpendResult.total;
+      const allocatedAmount = Number(budget.allocated_amount || 0);
+      if (previousSpent <= allocatedAmount && totalSpent > allocatedAmount) {
+        const targetProgramId = program_id || budget.program_id;
+        let programName = budget.program_title || budget.category || 'Program budget';
+        let alertError: string | null = null;
+        if (targetProgramId && !budget.program_title) {
+          const { data: linkedProgram, error: linkedProgramError } = await supabaseAdmin
+            .from('program')
+            .select('title')
+            .eq('id', targetProgramId)
+            .eq('tenant_id', budget.tenant_id)
+            .maybeSingle();
+          if (linkedProgramError) {
+            console.error('[BUDGET EXCEEDED ALERT] Failed to load program name:', linkedProgramError);
+          }
+          if (linkedProgram?.title) programName = linkedProgram.title;
+        }
+
+        const { data: barangay, error: barangayError } = await supabaseAdmin
+          .from('barangay')
+          .select('name')
+          .eq('id', budget.tenant_id)
+          .maybeSingle();
+        if (barangayError) {
+          console.error('[BUDGET EXCEEDED ALERT] Failed to load Barangay name:', barangayError);
+        }
+
+        const { data: superAdmins, error: superAdminsError } = await supabaseAdmin
+          .from('users')
+          .select('id')
+          .eq('role_id', 1)
+          .eq('status', 'active');
+        if (superAdminsError) alertError = `Failed to load Super Admin recipients: ${superAdminsError.message}`;
+
+        if (!alertError && superAdmins?.length) {
+          const currency = (amount: number) => `₱${amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+          const message = `Budget Exceeded Alert: Barangay ${barangay?.name || 'Unknown'} has exceeded the budget for ${programName}. Allocated: ${currency(allocatedAmount)}, Spent: ${currency(totalSpent)}.`;
+          const { error: notificationError } = await supabaseAdmin
+            .from('notifications')
+            .insert(superAdmins.map(superAdmin => ({
+              tenant_id: budget.tenant_id,
+              user_id: superAdmin.id,
+              notification_type: 'BUDGET_EXCEEDED',
+              title: 'URGENT: Budget Exceeded Alert',
+              message,
+              link: '/budget',
+              is_read: false,
+            })));
+          if (notificationError) alertError = `Failed to create Super Admin budget alerts: ${notificationError.message}`;
+        } else if (!alertError && !superAdmins?.length) {
+          alertError = 'No active Super Admin accounts were found to receive the budget alert.';
+        }
+
+        if (alertError) {
+          notificationWarning = `Expense was saved, but the Super Admin budget alert could not be delivered. ${alertError}`;
+          console.error('[BUDGET EXCEEDED ALERT]', alertError, {
+            tenantId: budget.tenant_id,
+            budgetId: budget_id,
+            programId: targetProgramId || null,
+            allocatedAmount,
+            totalSpent,
+          });
+        }
+      }
+    }
+
     await recordAuditLog({
       tenantId: budget.tenant_id,
       userId: user.id,
@@ -718,8 +815,11 @@ router.post(
           previous_remaining: remainingAmount,
           new_remaining: updatedRemaining,
         },
+        ...(notificationWarning ? { notification_warning: notificationWarning } : {}),
       },
-      `Expense of ₱${gross_amount.toLocaleString()} recorded successfully with ${tax_type} breakdown.`
+      notificationWarning
+        ? `Expense recorded successfully with ${tax_type} breakdown. ${notificationWarning}`
+        : `Expense of ₱${gross_amount.toLocaleString()} recorded successfully with ${tax_type} breakdown.`
     );
   }
 );

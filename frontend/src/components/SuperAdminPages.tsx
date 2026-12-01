@@ -62,6 +62,7 @@ const isDisplayedOfficial = (official: any) => {
 interface SuperAdminPagesProps {
   barangays: BarangayTenant[];
   programs: Program[];
+  notifications?: any[];
   auditLogs: SystemAuditLog[];
   onSyncBarangay: (id: string, updates: Partial<BarangayTenant>) => void;
   onUpdateBarangay: (id: string, updated: Partial<BarangayTenant>) => Promise<void> | void;
@@ -85,6 +86,7 @@ interface FederationBarangayAnalyticsRow {
 export default function SuperAdminPages({
   barangays,
   programs,
+  notifications = [],
   auditLogs,
   onSyncBarangay,
   onUpdateBarangay,
@@ -643,6 +645,9 @@ useEffect(() => {
   // Audit honesty flag: true only when server aggregate loaded.
   const isAuthoritative = Boolean(citywideTotals && typeof citywideTotals === 'object');
   const avgBudgetUtilization = totalCityBudget > 0 ? Math.round((totalCitySpent / totalCityBudget) * 100) : 0;
+  const budgetExceededAlerts = notifications.filter(notification =>
+    String(notification.notification_type || '').toUpperCase() === 'BUDGET_EXCEEDED'
+  );
 
   // Consistently sort barangays in alphabetical order
   const sortedBarangays = [...barangays].sort((a, b) => a.name.localeCompare(b.name));
@@ -1430,6 +1435,11 @@ useEffect(() => {
           <span className="text-[10px] font-bold bg-white/10 px-2 py-0.5 rounded text-amber-300">Super Admin</span>
         </div>
         <div className="flex items-center gap-2">
+            <NotificationMenu
+              userRole="Super Admin"
+              items={notifications}
+              buttonClassName="text-white hover:bg-white/10 hover:text-white"
+            />
             <button 
           onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
           className="p-2 rounded-xl bg-white/10 text-white hover:bg-white/20 transition-all cursor-pointer"
@@ -1594,6 +1604,10 @@ useEffect(() => {
           </div>
 
           <div className="flex items-center gap-5">
+            <NotificationMenu
+              userRole="Super Admin"
+              items={notifications}
+            />
             <UserMenu avatarUrl={currentUser?.avatar_url} onNavigateProfile={() => setActiveMenu('profile')} 
               userName={currentUser?.full_name || 'Federation President'}
               role="SK Federation President"
@@ -1670,6 +1684,27 @@ useEffect(() => {
                   <p className="text-[11px] text-slate-400 font-medium">Across all 27 Barangays</p>
                 </div>
               </div>
+
+              {budgetExceededAlerts.length > 0 && (
+                <section aria-label="Urgent budget alerts" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 shadow-sm">
+                  <div className="mb-3 flex items-center gap-2">
+                    <AlertTriangle className="h-5 w-5 text-rose-700" aria-hidden="true" />
+                    <h3 className="text-sm font-black text-rose-900">Urgent Budget Exceeded Alerts</h3>
+                    <span className="rounded-full bg-rose-700 px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-white">
+                      {budgetExceededAlerts.filter(notification => !notification.is_read).length} unread
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {budgetExceededAlerts.slice(0, 5).map(notification => (
+                      <div key={notification.id} className="rounded-lg border border-rose-100 bg-white px-3 py-2">
+                        <p className="text-xs font-extrabold text-rose-800">{notification.title}</p>
+                        <p className="mt-1 text-xs leading-relaxed text-slate-700">{notification.message}</p>
+                        <p className="mt-1 text-[10px] text-slate-400">{notification.created_at ? formatPhilippineDateTime(notification.created_at) : 'Just now'}</p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
 
               {/* CITY-WIDE QUICK ACTIONS BAR */}
               <div className="bg-white border border-slate-200 p-5 rounded-2xl text-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">

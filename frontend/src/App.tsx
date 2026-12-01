@@ -1720,6 +1720,7 @@ function AppContent() {
         <SuperAdminPages 
           barangays={tenants}
           programs={programs}
+          notifications={notifications}
           auditLogs={auditLogs}
           onSyncBarangay={(id, updates) => {
             setTenants(prev => prev.map(tenant => tenant.id === id ? { ...tenant, ...updates } : tenant));
