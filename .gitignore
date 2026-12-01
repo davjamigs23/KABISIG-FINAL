@@ -60,3 +60,8 @@ desktop.ini
 *.swo
 coverage/
 .nyc_output
+# AI Scripts
+*.mjs
+seed-*.ts
+test-*.js
+backend/dist/
