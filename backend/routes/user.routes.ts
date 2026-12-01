@@ -2064,11 +2064,15 @@ router.get(
   '/youth-roster',
   authenticateUser,
   requireActiveUser,
-  requireRoles('YOUTH_CONSTITUENT'),
+  requireRoles('YOUTH_CONSTITUENT', 'SK_OFFICIAL'),
   async (req: Request, res: Response): Promise<void> => {
     const user = (req as AuthRequest).user!;
-    if (user.role !== 'YOUTH_CONSTITUENT' || user.role_id !== 4) {
-      sendError(res, 'Only Youth Constituents can access this roster.', 403);
+    const isYouthRequester = user.role === 'YOUTH_CONSTITUENT' && user.role_id === 4;
+    const isSecretary = user.role === 'SK_OFFICIAL'
+      && user.role_id === 3
+      && String(user.official_role || '').trim().toLowerCase() === 'sk secretary';
+    if (!isYouthRequester && !isSecretary) {
+      sendError(res, 'Only verified Youth Constituents and SK Secretaries can access this roster.', 403);
       return;
     }
 
@@ -2078,20 +2082,22 @@ router.get(
     }
 
     const tenantId = user.tenant_id;
-    const { data: requesterProfile, error: requesterProfileError } = await supabaseAdmin
-      .from('resident_profile')
-      .select('verification_status')
-      .eq('user_id', user.id)
-      .eq('tenant_id', tenantId)
-      .maybeSingle();
+    if (isYouthRequester) {
+      const { data: requesterProfile, error: requesterProfileError } = await supabaseAdmin
+        .from('resident_profile')
+        .select('verification_status')
+        .eq('user_id', user.id)
+        .eq('tenant_id', tenantId)
+        .maybeSingle();
 
-    if (requesterProfileError) {
-      sendError(res, `Failed to verify roster access: ${requesterProfileError.message}`, 500);
-      return;
-    }
-    if (requesterProfile?.verification_status !== 'verified') {
-      sendError(res, 'Only verified Youth Constituents can access this roster.', 403);
-      return;
+      if (requesterProfileError) {
+        sendError(res, `Failed to verify roster access: ${requesterProfileError.message}`, 500);
+        return;
+      }
+      if (requesterProfile?.verification_status !== 'verified') {
+        sendError(res, 'Only verified Youth Constituents can access this roster.', 403);
+        return;
+      }
     }
 
     const { data: users, error: usersError } = await supabaseAdmin
