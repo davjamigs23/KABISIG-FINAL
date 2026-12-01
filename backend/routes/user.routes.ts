@@ -1,5 +1,5 @@
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import QRCode from 'qrcode';
@@ -13,6 +13,16 @@ import { resolveName, splitFullName } from '../utils/name.js';
 import { sendEmail as sendBrevoEmail } from '../utils/email.js';
 
 const router = express.Router();
+
+function requireYouthRecordsAccess(req: Request, res: Response, next: NextFunction): void {
+  const user = (req as AuthRequest).user;
+  const officialRole = String(user?.official_role || '').toLowerCase();
+  if (Number(user?.role_id) === 3 && (!officialRole || officialRole.includes('kagawad'))) {
+    sendError(res, 'Youth records are not available to the SK Kagawad role.', 403);
+    return;
+  }
+  next();
+}
 
 function getFallbackDigitalYouthId(
   userId: string,
@@ -936,6 +946,7 @@ router.get(
   authenticateUser,
   requireActiveUser,
   requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
+  requireYouthRecordsAccess,
   async (req: Request, res: Response): Promise<void> => {
   try {
     const user = (req as AuthRequest).user!;
@@ -1092,6 +1103,7 @@ router.get(
   authenticateUser,
   requireActiveUser,
   requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
+  requireYouthRecordsAccess,
   async (req: Request, res: Response): Promise<void> => {
     const requester = (req as AuthRequest).user!;
     let youthQuery = supabaseAdmin
@@ -2084,7 +2096,7 @@ router.get(
 
     const { data: users, error: usersError } = await supabaseAdmin
       .from('users')
-      .select('id, full_name, email')
+      .select('id, full_name, avatar_url')
       .eq('tenant_id', tenantId)
       .eq('role_id', 4)
       .eq('status', 'active');
@@ -2113,63 +2125,16 @@ router.get(
     const verifiedProfiles = (profiles || []).filter((profile) => profile.verification_status === 'verified');
     const profileByUserId = new Map(verifiedProfiles.map((profile) => [profile.user_id, profile]));
     const verifiedUsers = users.filter((rosterUser) => profileByUserId.has(rosterUser.id));
-    const verifiedUserIds = verifiedUsers.map((rosterUser) => rosterUser.id);
-    if (!verifiedUserIds.length) {
-      sendSuccess(res, [], 'Youth roster retrieved.');
-      return;
-    }
+    const roster = await Promise.all(verifiedUsers.map(async (rosterUser) => {
+      const profile = profileByUserId.get(rosterUser.id)!;
 
-    const { data: registrations, error: registrationsError } = await supabaseAdmin
-      .from('program_registrations')
-      .select('user_id, program_id, status')
-      .eq('tenant_id', tenantId)
-      .eq('status', 'attended')
-      .in('user_id', verifiedUserIds);
-
-    if (registrationsError) {
-      sendError(res, `Failed to load program registrations: ${registrationsError.message}`, 500);
-      return;
-    }
-
-    const registrationProgramIds = Array.from(new Set((registrations || []).map((registration) => registration.program_id)));
-    let registrationPrograms: { id: string; title: string }[] = [];
-    if (registrationProgramIds.length > 0) {
-      const { data, error } = await supabaseAdmin
-        .from('program')
-        .select('id, title')
-        .eq('tenant_id', tenantId)
-        .in('id', registrationProgramIds);
-
-      if (error) {
-        sendError(res, `Failed to load registered programs: ${error.message}`, 500);
-        return;
-      }
-      registrationPrograms = data || [];
-    }
-
-    const programTitleById = new Map(registrationPrograms.map((program) => [program.id, program.title]));
-    const programsByUser = new Map<string, Set<string>>();
-    for (const registration of registrations || []) {
-      const title = programTitleById.get(registration.program_id);
-      if (!title) continue;
-      const programs = programsByUser.get(registration.user_id) || new Set<string>();
-      programs.add(title);
-      programsByUser.set(registration.user_id, programs);
-    }
-
-    const roster = verifiedUsers
-      .map((rosterUser) => {
-        const profile = profileByUserId.get(rosterUser.id)!;
-
-        return {
-          id: rosterUser.id,
-          name: rosterUser.full_name || 'Name unavailable',
-          email: rosterUser.email || '',
-          zone: profile.zone || '',
-          programs: Array.from(programsByUser.get(rosterUser.id) || []),
-        };
-      })
-      .sort((a, b) => a.name.localeCompare(b.name));
+      return {
+        full_name: rosterUser.full_name || 'Name unavailable',
+        avatar_url: await resolveAvatarUrl(rosterUser.avatar_url),
+        zone: profile.zone || '',
+      };
+    }));
+    roster.sort((a, b) => a.full_name.localeCompare(b.full_name));
 
     sendSuccess(res, roster, 'Youth roster retrieved.');
   }
@@ -2184,6 +2149,7 @@ router.get(
   authenticateUser,
   requireActiveUser,
   requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
+  requireYouthRecordsAccess,
   async (req: Request, res: Response): Promise<void> => {
     const user = (req as AuthRequest).user!;
     if (!user.tenant_id) {

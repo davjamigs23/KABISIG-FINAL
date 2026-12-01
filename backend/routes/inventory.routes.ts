@@ -1,5 +1,5 @@
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import { supabaseAdmin } from '../services/supabase.service.js';
 import { sendSuccess, sendCreated, sendError } from '../utils/response.js';
@@ -7,6 +7,27 @@ import { authenticateUser, requireActiveUser, requireRoles } from '../middleware
 import type { AuthRequest } from '../types/database.types.js';
 
 const router = express.Router();
+
+function isSkTreasurer(user: AuthRequest['user']): boolean {
+  return user?.role_id === 3 && user.official_role === 'SK Treasurer';
+}
+
+function requireInventoryReadAccess(req: Request, res: Response, next: NextFunction): void {
+  const user = (req as AuthRequest).user;
+  if (user?.role_id === 1 || user?.role_id === 2 || isSkTreasurer(user)) {
+    next();
+    return;
+  }
+  sendError(res, 'Inventory records are available only to the SK Treasurer and authorized administrators.', 403);
+}
+
+function requireInventoryTreasurer(req: Request, res: Response, next: NextFunction): void {
+  if (!isSkTreasurer((req as AuthRequest).user)) {
+    sendError(res, 'Inventory management requires the SK Treasurer role.', 403);
+    return;
+  }
+  next();
+}
 
 const InventoryItemSchema = z.object({
   item_name: z.string().min(1).max(200),
@@ -25,6 +46,7 @@ router.get(
   authenticateUser,
   requireActiveUser,
   requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireInventoryReadAccess,
   async (req: Request, res: Response): Promise<void> => {
   const user = (req as AuthRequest).user!;
   let query = supabaseAdmin
@@ -53,7 +75,8 @@ router.post(
   '/',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
+  requireRoles('SK_OFFICIAL'),
+  requireInventoryTreasurer,
   async (req: Request, res: Response): Promise<void> => {
     const user = (req as AuthRequest).user!;
     if (!user.tenant_id) {
@@ -85,7 +108,8 @@ router.put(
   '/:id',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
+  requireRoles('SK_OFFICIAL'),
+  requireInventoryTreasurer,
   async (req: Request, res: Response): Promise<void> => {
     const user = (req as AuthRequest).user!;
     const idResult = z.string().uuid().safeParse(req.params.id);
@@ -129,7 +153,8 @@ router.delete(
   '/:id',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
+  requireRoles('SK_OFFICIAL'),
+  requireInventoryTreasurer,
   async (req: Request, res: Response): Promise<void> => {
     const user = (req as AuthRequest).user!;
     const idResult = z.string().uuid().safeParse(req.params.id);

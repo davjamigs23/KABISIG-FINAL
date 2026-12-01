@@ -111,11 +111,15 @@ function isOutsideYouthAgeRange(profile: YouthProfile): boolean {
 }
 
 type YouthRosterEntry = {
-  id: string;
-  name: string;
-  email: string;
+  full_name: string;
+  avatar_url: string | null;
   zone: string;
-  programs: string[];
+};
+
+type ProgramParticipant = {
+  full_name: string;
+  avatar_url: string | null;
+  zone: string;
 };
 
 export default function YouthPages({
@@ -138,6 +142,10 @@ export default function YouthPages({
   const [youthProfiles, setYouthProfiles] = useState<YouthRosterEntry[]>([]);
   const [isLoadingYouthRoster, setIsLoadingYouthRoster] = useState(false);
   const [youthRosterError, setYouthRosterError] = useState<string | null>(null);
+  const [viewingParticipantsProgram, setViewingParticipantsProgram] = useState<Program | null>(null);
+  const [programParticipants, setProgramParticipants] = useState<ProgramParticipant[]>([]);
+  const [loadingParticipants, setLoadingParticipants] = useState(false);
+  const [participantsError, setParticipantsError] = useState<string | null>(null);
   const resolvedTenant = currentTenant?.id === currentYouth.barangayId
     ? currentTenant
     : tenants.find(tenant => tenant.id === currentYouth.barangayId) || currentTenant;
@@ -346,9 +354,6 @@ export default function YouthPages({
   const [registeringProgramId, setRegisteringProgramId] = useState<string | null>(null);
   const [registrationNotice, setRegistrationNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const isAgeOut = isOutsideYouthAgeRange(currentYouth);
-  const [viewingParticipantsProgram, setViewingParticipantsProgram] = useState<any>(null);
-  const [programParticipants, setProgramParticipants] = useState<any[]>([]);
-  const [loadingParticipants, setLoadingParticipants] = useState(false);
   // P13: Program budget transparency state
   const [expandedBudget, setExpandedBudget] = useState<string | null>(null);
   const [budgetCache, setBudgetCache] = useState<Record<string, any>>({});
@@ -767,24 +772,6 @@ export default function YouthPages({
       setIsSavingProfile(false);
     }
   };
-  const handleViewParticipants = async (program: any) => {
-    setViewingParticipantsProgram(program);
-    setLoadingParticipants(true);
-    setProgramParticipants([]);
-    try {
-      const rows = await kabisigApi.getProgramRegistrations(program.id);
-      const mapped = (rows || []).map((row: any) => {
-        const u = Array.isArray(row?.users) ? row.users[0] : row?.users;
-        return {
-          id: row?.id,
-          full_name: u?.full_name || row?.participantName || 'Youth Participant',
-          avatar_url: u?.avatar_url || row?.avatar_url || null
-        };
-      });
-      setProgramParticipants(mapped);
-    } catch (e) { console.error(e); } finally { setLoadingParticipants(false); }
-  };
-
   const handleRegisterProgramClick = async (progId: string) => {
     if (isAgeOut) {
       setRegistrationNotice({ type: 'error', text: 'Youth Constituents must be 15 to 30 years old to register for new programs.' });
@@ -816,6 +803,21 @@ export default function YouthPages({
       setRegistrationNotice({ type: 'error', text: error.message || 'Program registration failed.' });
     } finally {
       setRegisteringProgramId(null);
+    }
+  };
+  const handleViewParticipants = async (program: Program) => {
+    setViewingParticipantsProgram(program);
+    setProgramParticipants([]);
+    setParticipantsError(null);
+    setLoadingParticipants(true);
+    try {
+      const rows = await kabisigApi.getProgramRegistrations(program.id);
+      setProgramParticipants(rows || []);
+    } catch (error) {
+      console.error('Failed to load program participants:', error);
+      setParticipantsError(error instanceof Error ? error.message : 'Failed to load program participants.');
+    } finally {
+      setLoadingParticipants(false);
     }
   };
   // P13: Fetch + toggle program budget breakdown
@@ -1540,6 +1542,7 @@ export default function YouthPages({
                                 <button
                                   type="button"
                                   disabled={registeringProgramId !== null || isAgeOut}
+                                  title={isAgeOut ? 'Registration is unavailable because you are outside the eligible age range (15-30).' : undefined}
                                   onClick={() => handleRegisterProgramClick(rec.program.id)}
                                   className="text-[10px] bg-red-600 hover:bg-red-700 text-white font-extrabold px-2.5 py-1 rounded transition-colors disabled:opacity-60"
                                 >
@@ -1625,6 +1628,7 @@ export default function YouthPages({
                           ) : (
                             <button
                               disabled={registeringProgramId !== null || isAgeOut}
+                              title={isAgeOut ? 'Registration is unavailable because you are outside the eligible age range (15-30).' : undefined}
                               onClick={() => handleRegisterProgramClick(program.id)}
                               className="px-4 py-1.5 bg-[#091d64] hover:bg-[#122878] text-white font-bold rounded-lg text-[10px] transition-all transform active:scale-95 cursor-pointer disabled:opacity-60"
                             >
@@ -1886,27 +1890,26 @@ export default function YouthPages({
                 <table className="w-full text-left text-xs">
                   <thead className="bg-[#091d64] text-white font-bold uppercase text-[10px]">
                     <tr>
-                      <th className="px-4 py-3">Name</th>
-                      <th className="px-4 py-3">Email</th>
+                      <th className="px-4 py-3">Youth Constituent</th>
                       <th className="px-4 py-3">Zone</th>
-                      <th className="px-4 py-3">Participated Programs</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {isLoadingYouthRoster ? (
-                      <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-500">Loading verified youth roster...</td></tr>
+                      <tr><td colSpan={2} className="px-4 py-8 text-center text-slate-500">Loading verified youth roster...</td></tr>
                     ) : youthRosterError ? (
-                      <tr><td colSpan={4} className="px-4 py-8 text-center text-rose-700">{youthRosterError}</td></tr>
+                      <tr><td colSpan={2} className="px-4 py-8 text-center text-rose-700">{youthRosterError}</td></tr>
                     ) : youthProfiles.length === 0 ? (
-                      <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-500">No verified youth records found.</td></tr>
-                    ) : youthProfiles.map((yp) => (
-                      <tr key={yp.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3 font-bold text-slate-800">{yp.name}</td>
-                        <td className="px-4 py-3 text-slate-500">{yp.email || 'N/A'}</td>
-                        <td className="px-4 py-3 text-slate-500">{yp.zone || 'N/A'}</td>
-                        <td className="px-4 py-3 text-slate-500">
-                          {yp.programs.length > 0 ? yp.programs.join(', ') : 'No programs joined'}
+                      <tr><td colSpan={2} className="px-4 py-8 text-center text-slate-500">No verified youth records found.</td></tr>
+                    ) : youthProfiles.map((yp, index) => (
+                      <tr key={`${yp.full_name}-${yp.zone}-${index}`} className="hover:bg-slate-50">
+                        <td className="px-4 py-3 font-bold text-slate-800">
+                          <div className="flex items-center gap-3">
+                            <ProfileAvatar name={yp.full_name} src={yp.avatar_url || undefined} alt={yp.full_name} className="w-9 h-9 rounded-full" />
+                            <span>{yp.full_name}</span>
+                          </div>
                         </td>
+                        <td className="px-4 py-3 text-slate-500">{yp.zone || 'N/A'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -2011,8 +2014,9 @@ export default function YouthPages({
                                 <span className="text-[11px] font-extrabold uppercase tracking-widest">Confirmed Slot</span>
                               </div>
                             ) : (
-                              <button 
+                              <button
                                 disabled={registeringProgramId !== null || programEnded || isAgeOut}
+                                title={isAgeOut ? 'Registration is unavailable because you are outside the eligible age range (15-30).' : undefined}
                                 onClick={() => handleRegisterProgramClick(p.id)}
                                 className={`px-5 py-2 text-white font-bold rounded-lg text-xs transition-all transform active:scale-95 shadow-sm ${
                                   programEnded
@@ -3228,13 +3232,15 @@ export default function YouthPages({
                 <h3 className="font-bold text-sm">Program Participants</h3>
                 <p className="text-[10px] text-blue-200 mt-0.5">{viewingParticipantsProgram.title}</p>
               </div>
-              <button onClick={() => setViewingParticipantsProgram(null)} className="p-1 hover:bg-white/20 rounded-lg cursor-pointer">
+              <button type="button" onClick={() => setViewingParticipantsProgram(null)} className="p-1 hover:bg-white/20 rounded-lg cursor-pointer" aria-label="Close participants">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div className="p-4 max-h-[60vh] overflow-y-auto">
               {loadingParticipants ? (
                 <p className="text-center text-xs text-slate-500 py-6">Loading...</p>
+              ) : participantsError ? (
+                <p className="text-center text-xs text-rose-700 py-6">{participantsError}</p>
               ) : programParticipants.length === 0 ? (
                 <p className="text-center text-xs text-slate-500 py-6">No participants yet.</p>
               ) : (
@@ -3242,22 +3248,24 @@ export default function YouthPages({
                   <thead className="bg-slate-50 text-[10px] text-slate-500 uppercase">
                     <tr>
                       <th className="px-3 py-2">Participant</th>
+                      <th className="px-3 py-2">Zone</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {programParticipants.map((pt, idx) => (
-                      <tr key={idx}>
+                    {programParticipants.map((participant, index) => (
+                      <tr key={`${participant.full_name}-${participant.zone}-${index}`}>
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-3">
                             <ProfileAvatar
-                              name={pt?.full_name || 'Youth Participant'}
-                              src={pt?.avatar_url || pt?.users?.avatar_url}
-                              alt={pt?.full_name || 'Youth Participant'}
+                              name={participant.full_name}
+                              src={participant.avatar_url || undefined}
+                              alt={participant.full_name}
                               className="w-8 h-8 rounded-full"
                             />
-                            <span className="font-bold text-slate-800">{pt?.full_name || 'Youth Participant'}</span>
+                            <span className="font-bold text-slate-800">{participant.full_name}</span>
                           </div>
                         </td>
+                        <td className="px-3 py-2 text-slate-500">{participant.zone || 'N/A'}</td>
                       </tr>
                     ))}
                   </tbody>

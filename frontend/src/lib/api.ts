@@ -484,11 +484,9 @@ class KabisigApiClient {
   async getYouthRoster(): Promise<{
     success: boolean;
     data?: Array<{
-      id: string;
-      name: string;
-      email: string;
+      full_name: string;
+      avatar_url: string | null;
       zone: string;
-      programs: string[];
     }>;
     message?: string;
   }> {

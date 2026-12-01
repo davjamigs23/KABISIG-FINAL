@@ -1,5 +1,5 @@
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { supabaseAdmin, canAccessTenant, recordAuditLog } from '../services/supabase.service.js';
@@ -56,6 +56,15 @@ const ALLOWED_DOCUMENT_TYPES = new Set([
 const SIGNED_URL_TTL_SECONDS = 60 * 60;
 const INTERNAL_DOCUMENT_ROLES = new Set(['BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN']);
 
+function requireSecretaryForOfficial(req: Request, res: Response, next: NextFunction): void {
+  const user = (req as AuthRequest).user;
+  if (user?.role_id === 3 && user.official_role !== 'SK Secretary') {
+    sendError(res, 'Document submissions and edits require the SK Secretary role.', 403);
+    return;
+  }
+  next();
+}
+
 function getStoragePath(fileUrl: string): string | null {
   if (!fileUrl.startsWith('http://') && !fileUrl.startsWith('https://')) {
     return fileUrl;
@@ -96,6 +105,7 @@ router.post(
   authenticateUser,
   requireActiveUser,
   requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
+  requireSecretaryForOfficial,
   async (req: Request, res: Response): Promise<void> => {
     const parsed = UploadDocumentSchema.safeParse({
       ...req.body,
@@ -368,6 +378,7 @@ router.patch(
   authenticateUser,
   requireActiveUser,
   requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
+  requireSecretaryForOfficial,
   async (req: Request, res: Response): Promise<void> => {
     const parsed = UpdateDocumentSchema.safeParse({
       ...req.body,
@@ -437,6 +448,7 @@ router.post(
   authenticateUser,
   requireActiveUser,
   requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
+  requireSecretaryForOfficial,
   async (req: Request, res: Response): Promise<void> => {
     const parseResult = CreateDocumentSchema.safeParse(req.body);
     if (!parseResult.success) {

@@ -795,7 +795,11 @@ function AppContent() {
     setPrograms([]);
     setDocuments([]);
     setExpenses([]);
-    if (currentRole !== 'Barangay Admin' && currentRole !== 'SK Chairperson' && currentRole !== 'Super Admin') setYouthProfiles([]);
+    if (
+      currentRole !== 'Barangay Admin'
+      && currentRole !== 'SK Chairperson'
+      && currentRole !== 'Super Admin'
+    ) setYouthProfiles([]);
 
     const refreshPrograms = () => {
       kabisigApi.getPrograms().then(progs => {
@@ -815,10 +819,14 @@ function AppContent() {
       setDocuments(docs.map(mapBackendDocument));
     }).catch(error => console.warn('Unable to load documents for active role:', error));
 
-    kabisigApi.getExpenses(currentTenant?.id).then(exps => {
-      if (!isMounted) return;
-      setExpenses(exps.map(mapBackendExpense));
-    }).catch(error => console.warn('Unable to load expenses for active role:', error));
+    const canReadExpenses = [1, 2].includes(Number(currentUser.role_id))
+      || (Number(currentUser.role_id) === 3 && currentUser.official_role === 'SK Treasurer');
+    if (canReadExpenses) {
+      kabisigApi.getExpenses(currentTenant?.id).then(exps => {
+        if (!isMounted) return;
+        setExpenses(exps.map(mapBackendExpense));
+      }).catch(error => console.warn('Unable to load expenses for active role:', error));
+    }
 
 
 
@@ -828,7 +836,7 @@ function AppContent() {
     window.removeEventListener('focus', refreshPrograms);
     document.removeEventListener('visibilitychange', refreshProgramsWhenVisible);
   };
-  }, [currentRole, currentTenant?.id, officialSetupRequired]);
+  }, [currentRole, currentUser?.role_id, currentUser?.official_role, currentTenant?.id, officialSetupRequired]);
 
   useEffect(() => {
     const hasFinancialUpdate = realtimeRefreshVersions.program > 0
@@ -844,7 +852,8 @@ function AppContent() {
     ) return;
 
     let isMounted = true;
-    const canReadExpenses = [1, 2, 3].includes(Number(currentUser.role_id));
+    const canReadExpenses = [1, 2].includes(Number(currentUser.role_id))
+      || (Number(currentUser.role_id) === 3 && currentUser.official_role === 'SK Treasurer');
     const refresh = async () => {
       try {
         const [programRows, expenseRows] = await Promise.all([
@@ -942,7 +951,6 @@ function AppContent() {
     const officialOrAdmin =
       currentRole === 'Barangay Admin' ||
       currentRole === 'SK Chairperson' ||
-      currentRole === 'SK Kagawad' ||
       currentRole === 'SK Secretary' ||
       currentRole === 'SK Treasurer';
     const hasToken = Boolean(kabisigApi.getToken());

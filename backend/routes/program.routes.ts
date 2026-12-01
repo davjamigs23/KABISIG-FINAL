@@ -260,11 +260,12 @@ router.get(
       return;
     }
 
+    const isYouthConstituent = Number(user.role_id) === 4 && user.role === 'YOUTH_CONSTITUENT';
     const registrationsQuery = supabaseAdmin
       .from('program_registrations')
       .select(
-        user.role === 'YOUTH_CONSTITUENT'
-          ? 'users!user_id(full_name, avatar_url)'
+        isYouthConstituent
+          ? 'user_id'
           : 'id, program_id, user_id, tenant_id, status, registered_at, users!user_id(full_name, email, phone, resident_profile!resident_profile_user_id_fkey(zone, sex))'
       )
       .eq('program_id', programId)
@@ -277,27 +278,55 @@ router.get(
       sendError(res, `Failed to retrieve program registrations: ${error.message}`, 500);
       return;
     }
-    const registrations = user.role === 'YOUTH_CONSTITUENT'
-      ? await Promise.all((data || []).map(async (registration: any) => {
-          const participants = registration.users;
-          if (Array.isArray(participants)) {
-            return {
-              ...registration,
-              users: await Promise.all(participants.map(async (participant: any) => ({
-                ...participant,
-                avatar_url: await resolveAvatarUrl(participant.avatar_url),
-              }))),
-            };
-          }
-          return {
-            ...registration,
-            users: participants
-              ? { ...participants, avatar_url: await resolveAvatarUrl(participants.avatar_url) }
-              : participants,
-          };
-        }))
-      : data || [];
-    sendSuccess(res, registrations, 'Program registrations retrieved successfully.');
+    if (isYouthConstituent) {
+      const participantIds = Array.from(new Set((data || []).map((registration: any) => registration.user_id)));
+      if (participantIds.length === 0) {
+        sendSuccess(res, [], 'Program participants retrieved successfully.');
+        return;
+      }
+
+      const { data: participants, error: participantsError } = await supabaseAdmin
+        .from('users')
+        .select('id, full_name, avatar_url')
+        .eq('tenant_id', program.tenant_id)
+        .eq('role_id', 4)
+        .eq('status', 'active')
+        .in('id', participantIds);
+      if (participantsError) {
+        sendError(res, `Failed to retrieve program participants: ${participantsError.message}`, 500);
+        return;
+      }
+
+      const activeParticipantIds = (participants || []).map((participant) => participant.id);
+      if (activeParticipantIds.length === 0) {
+        sendSuccess(res, [], 'Program participants retrieved successfully.');
+        return;
+      }
+
+      const { data: profiles, error: profilesError } = await supabaseAdmin
+        .from('resident_profile')
+        .select('user_id, zone')
+        .eq('tenant_id', program.tenant_id)
+        .eq('verification_status', 'verified')
+        .in('user_id', activeParticipantIds);
+      if (profilesError) {
+        sendError(res, `Failed to retrieve participant zones: ${profilesError.message}`, 500);
+        return;
+      }
+
+      const profileByUserId = new Map((profiles || []).map((profile) => [profile.user_id, profile]));
+      const safeParticipants = await Promise.all((participants || [])
+        .filter((participant) => profileByUserId.has(participant.id))
+        .map(async (participant) => ({
+          full_name: participant.full_name || 'Youth Participant',
+          avatar_url: await resolveAvatarUrl(participant.avatar_url),
+          zone: profileByUserId.get(participant.id)?.zone || '',
+        })));
+      sendSuccess(res, safeParticipants, 'Program participants retrieved successfully.');
+      return;
+    }
+
+    sendSuccess(res, data || [], 'Program registrations retrieved successfully.');
   }
 );
 
@@ -598,12 +627,17 @@ router.post(
       sendError(res, 'Only Youth Constituents can register for programs.', 403);
       return;
     }
+    if (!user.tenant_id) {
+      sendError(res, 'Your account has no assigned Barangay tenant.', 403);
+      return;
+    }
 
     // STRICT CHECK: Block pending users from registering
     const { data: profile, error: profileError } = await supabaseAdmin
       .from('resident_profile')
       .select('verification_status, birthdate')
       .eq('user_id', user.id)
+      .eq('tenant_id', user.tenant_id)
       .maybeSingle();
     if (profileError) {
       sendError(res, `Could not verify your youth profile: ${profileError.message}`, 500);
@@ -626,6 +660,7 @@ router.post(
       .from('program')
       .select('id, title, tenant_id, total_slots, status, end_date')
       .eq('id', programId)
+      .eq('tenant_id', user.tenant_id)
       .single();
 
     if (progError || !program) {
@@ -657,6 +692,7 @@ router.post(
       .select('id, status')
       .eq('program_id', programId)
       .eq('user_id', user.id)
+      .eq('tenant_id', program.tenant_id)
       .maybeSingle();
 
     if (existingReg && existingReg.status !== 'cancelled') {
@@ -668,6 +704,7 @@ router.post(
       .from('program_registrations')
       .select('*', { count: 'exact', head: true })
       .eq('program_id', programId)
+      .eq('tenant_id', program.tenant_id)
       .neq('status', 'cancelled');
 
     const totalActiveRegistrations = currentCount || 0;

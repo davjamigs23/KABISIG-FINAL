@@ -397,11 +397,15 @@ export default function OfficialPages({
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
   useEffect(() => {
+    if (currentRole !== 'SK Treasurer') {
+      setInventory([]);
+      return;
+    }
     let isMounted = true;
     kabisigApi.getInventory().then(rows => {
       if (!isMounted) return;
       setInventory(rows.map((row: any) => ({ id: row.id, item: row.item_name, category: row.category, condition: row.condition, quantity: Number(row.quantity) || 0, cost: Number(row.unit_cost) || 0, location: row.location || '', photo_url: row.photo_url || '' })));
-    }).catch(() => {});
+    }).catch(error => console.error('Unable to load inventory for the SK Treasurer:', error));
     return () => { isMounted = false; };
   }, [currentRole]);
 
@@ -566,6 +570,11 @@ export default function OfficialPages({
 
     // Fetch all available fiscal years from the database
   useEffect(() => {
+    if (currentRole !== 'SK Treasurer') {
+      const active = String(currentTenant?.active_fiscal_year || new Date().getFullYear());
+      setAvailableYears([active, String(new Date().getFullYear())].filter((year, index, years) => years.indexOf(year) === index));
+      return;
+    }
     if (!currentTenant?.id) return;
     kabisigApi.getBudgets(currentTenant.id).then((budgets) => {
       const years = budgets.map((b: any) => String(b.fiscal_year));
@@ -573,7 +582,7 @@ export default function OfficialPages({
       const current = String(new Date().getFullYear());
       setAvailableYears(Array.from(new Set([...years, active, current])).sort((a, b) => Number(b) - Number(a)));
     }).catch(console.error);
-  }, [currentTenant?.id, currentTenant?.active_fiscal_year]);
+  }, [currentRole, currentTenant?.id, currentTenant?.active_fiscal_year]);
 
   // Sync documents prop to localDocs
   useEffect(() => {
@@ -664,7 +673,7 @@ export default function OfficialPages({
   const [isSavingExpense, setIsSavingExpense] = useState(false);
 
   const refreshBudgetOptions = async () => {
-    if (!currentTenant?.id) {
+    if (currentRole !== 'SK Treasurer' || !currentTenant?.id) {
       setBudgetOptions([]);
       return;
     }
@@ -673,6 +682,7 @@ export default function OfficialPages({
   };
 
   useTenantFinancialRealtime(currentTenant?.id, () => {
+    if (currentRole !== 'SK Treasurer') return;
     void onRefreshPrograms?.();
     void onRefreshExpenses();
     void refreshBudgetOptions();
@@ -865,8 +875,9 @@ export default function OfficialPages({
   const [calcNet, setCalcNet] = useState(0);
 
   useEffect(() => {
-    if (!currentTenant?.id) {
+    if (currentRole !== 'SK Treasurer' || !currentTenant?.id) {
       setBudgetOptions([]);
+      setIsLoadingBudgets(false);
       return;
     }
 
@@ -891,7 +902,7 @@ export default function OfficialPages({
     });
 
     return () => { isMounted = false; };
-  }, [currentTenant?.id, treasurerBudgetYear]);
+  }, [currentRole, currentTenant?.id, treasurerBudgetYear]);
 
   useEffect(() => {
     const amt = Number(String(expenseForm.amount).replace(/,/g, '')) || 0;
@@ -5939,7 +5950,7 @@ export default function OfficialPages({
           )}
 
           {/* ==================== SCREEN 7: KK YOUTH RECORDS (Secretary) ==================== */}
-          {activeMenu === 'records' && (
+          {activeMenu === 'records' && currentRole === 'SK Secretary' && (
             <div className="bg-white p-6 rounded-xl border border-slate-100 text-left animate-in fade-in duration-200 space-y-6">
               <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
                 <div>

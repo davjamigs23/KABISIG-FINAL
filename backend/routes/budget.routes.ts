@@ -6,14 +6,25 @@ import { sendSuccess, sendCreated, sendError } from '../utils/response.js';
 import { authenticateUser, requireActiveUser, requireRoles } from '../middleware/auth.js';
 import type { AuthRequest } from '../types/database.types.js';
 
+function isSkTreasurer(user: any): boolean {
+  return user?.role_id === 3 && user?.official_role === 'SK Treasurer';
+}
+
 function requireTreasurerOnly(req: any, res: any, next: any): void {
-  const u = req?.user;
-  const sub = String(u?.official_role || '').toLowerCase();
-  if (u?.role_id !== 3 || !sub.includes('treasurer')) {
+  if (!isSkTreasurer(req?.user)) {
     sendError(res, 'Budget allocation requires the SK Treasurer role.', 403);
     return;
   }
   next();
+}
+
+function requireBudgetReadAccess(req: any, res: any, next: any): void {
+  const user = req?.user;
+  if (user?.role_id === 1 || user?.role_id === 2 || isSkTreasurer(user)) {
+    next();
+    return;
+  }
+  sendError(res, 'Budget records are available only to the SK Treasurer and authorized administrators.', 403);
 }
 
 function requireExpenseRecorder(req: any, res: any, next: any): void {
@@ -22,8 +33,7 @@ function requireExpenseRecorder(req: any, res: any, next: any): void {
     next();
     return;
   }
-  const sub = String(u?.official_role || '').toLowerCase();
-  if (u?.role_id !== 3 || !sub.includes('treasurer')) {
+  if (!isSkTreasurer(u)) {
     sendError(res, 'Expense recording requires the SK Treasurer or Chairperson role.', 403);
     return;
   }
@@ -139,6 +149,7 @@ router.get(
   authenticateUser,
   requireActiveUser,
   requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireBudgetReadAccess,
   async (req: Request, res: Response): Promise<void> => {
   const user = (req as AuthRequest).user!;
   const { fiscal_year, tenant_id } = req.query;
@@ -524,6 +535,7 @@ router.get(
   authenticateUser,
   requireActiveUser,
   requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireBudgetReadAccess,
   async (req: Request, res: Response): Promise<void> => {
   const user = (req as AuthRequest).user!;
   const { budget_id, status, tenant_id } = req.query;
