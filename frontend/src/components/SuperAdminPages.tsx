@@ -65,6 +65,39 @@ const isActiveOfficial = (official: any) =>
   && official?.setup_completed === true
   && [2, 3].includes(Number(official?.role_id));
 
+const normalizeYearLevel = (value: unknown) => {
+  const yearLevel = String(value ?? '').trim();
+  const match = yearLevel.match(/^([1-5])(?:st|nd|rd|th)?(?:\s*year)?$/i);
+  return match ? match[1] : yearLevel;
+};
+
+const normalizeDropdownValue = (value: unknown, options: readonly string[]) => {
+  const rawValue = String(value ?? '').trim();
+  return options.find((option) => option.toLowerCase() === rawValue.toLowerCase()) || rawValue;
+};
+
+const normalizeDateInput = (value: unknown) => {
+  const rawValue = String(value ?? '').trim();
+  return /^\d{4}-\d{2}-\d{2}/.test(rawValue) ? rawValue.slice(0, 10) : rawValue;
+};
+
+const normalizeBooleanValue = (value: unknown) =>
+  value === true || value === 1 || (typeof value === 'string' && /^(true|1|yes)$/i.test(value.trim()));
+
+const SEX_OPTIONS = ['Male', 'Female', 'Other', 'Prefer not to say'];
+const CIVIL_STATUS_OPTIONS = ['Single', 'Married', 'Widowed', 'Separated'];
+const EDUCATION_OPTIONS = ['Elementary', 'High School', 'Vocational', 'College', 'Post-Graduate', 'Out of School Youth'];
+const EMPLOYMENT_STATUS_OPTIONS = ['Employed', 'Unemployed', 'Self-Employed', 'Student'];
+const SCHOLARSHIP_TYPE_OPTIONS = ['Government', 'Private', 'Academic', 'NGO', 'Other'];
+const YEAR_LEVEL_OPTIONS = [
+  { value: '1', label: '1st Year' },
+  { value: '2', label: '2nd Year' },
+  { value: '3', label: '3rd Year' },
+  { value: '4', label: '4th Year' },
+  { value: '5', label: '5th Year' },
+  { value: 'Graduate', label: 'Graduate' },
+];
+
 interface SuperAdminPagesProps {
   barangays: BarangayTenant[];
   programs: Program[];
@@ -184,6 +217,7 @@ useEffect(() => {
     role_id: number;
     official_role: string | null;
     status: string | null;
+    setup_completed: boolean | null;
     verification_status: string | null;
     can_edit_credentials: boolean;
   } | null>(null);
@@ -224,19 +258,25 @@ useEffect(() => {
         role_id: roleId,
         official_role: user.official_role || null,
         status: user.status || null,
+        setup_completed: typeof user.setup_completed === 'boolean' ? user.setup_completed : null,
         verification_status: profile?.verification_status || user.verification_status || null,
         can_edit_credentials: user.can_edit_credentials !== false,
       });
       setTypoHasProfile(Boolean(profile || user.has_profile));
       setTypoUserProfile({
-        is_registered_voter: profile?.is_registered_voter === true || user.is_registered_voter === true,
+        is_registered_voter: normalizeBooleanValue(
+          profile?.is_registered_voter
+            ?? profile?.registered_voter
+            ?? user.is_registered_voter
+            ?? user.registered_voter
+        ),
       });
       const currentFullName = String(user.full_name || '').trim().replace(/^(Hon\.|Mr\.|Ms\.|Mrs\.)\s*/i, '');
       const parsedName = splitFullName(currentFullName);
-      const firstName = String(user.first_name || parsedName.first_name || '').trim();
-      const middleName = String(user.middle_name || parsedName.middle_name || '').trim();
-      const lastName = String(user.last_name || parsedName.last_name || '').trim();
-      const suffix = String(user.suffix || parsedName.suffix || '').trim();
+      const firstName = String(user.first_name || profile?.first_name || parsedName.first_name || '').trim();
+      const middleName = String(user.middle_name || profile?.middle_name || parsedName.middle_name || '').trim();
+      const lastName = String(user.last_name || profile?.last_name || parsedName.last_name || '').trim();
+      const suffix = String(user.suffix || profile?.suffix || parsedName.suffix || '').trim();
 
       setTypoFirstName(firstName);
       setTypoMiddleName(middleName);
@@ -245,21 +285,45 @@ useEffect(() => {
 
       setTypoEmail(user.email || '');
       setTypoPhone(String(user.phone || ''));
-      const birthdate = user.birthdate || profile?.birthdate;
-      setTypoBirthdate(typeof birthdate === 'string' ? birthdate.slice(0, 10) : '');
-      setTypoAddress(user.address || profile?.address || '');
-      setTypoSex(user.sex || profile?.sex || '');
-      setTypoZone(profile?.zone || '');
-      setTypoCivilStatus(profile?.civil_status || profile?.marital_status || '');
-      setTypoEducation(profile?.educational_status || '');
-      setTypoSchool(profile?.school || '');
-      setTypoCourse(profile?.course || '');
-      setTypoYearLevel(profile?.year_level || '');
-      setTypoEmploymentStatus(profile?.employment_status || '');
-      setTypoScholarStatus(profile?.scholar_status || '');
-      setTypoScholarshipType(profile?.scholarship_type || profile?.scholarship_source || '');
+      const birthdate = profile?.birthdate ?? user.birthdate;
+      setTypoBirthdate(normalizeDateInput(birthdate));
+      setTypoAddress(String(profile?.address ?? user.address ?? ''));
+      setTypoSex(normalizeDropdownValue(
+        profile?.sex ?? profile?.biological_sex ?? user.sex ?? user.biological_sex,
+        SEX_OPTIONS
+      ));
+      setTypoZone(String(profile?.zone ?? profile?.purok ?? user.zone ?? ''));
+      setTypoCivilStatus(normalizeDropdownValue(
+        profile?.civil_status ?? profile?.marital_status ?? user.civil_status ?? user.marital_status,
+        CIVIL_STATUS_OPTIONS
+      ));
+      setTypoEducation(normalizeDropdownValue(
+        profile?.educational_status ?? profile?.education ?? user.educational_status,
+        EDUCATION_OPTIONS
+      ));
+      setTypoSchool(String(profile?.school ?? user.school ?? ''));
+      setTypoCourse(String(profile?.course ?? user.course ?? ''));
+      setTypoYearLevel(normalizeYearLevel(profile?.year_level ?? user.year_level));
+      setTypoEmploymentStatus(normalizeDropdownValue(
+        profile?.employment_status ?? user.employment_status,
+        EMPLOYMENT_STATUS_OPTIONS
+      ));
+      setTypoScholarStatus(String(profile?.scholar_status ?? user.scholar_status ?? ''));
+      setTypoScholarshipType(normalizeDropdownValue(
+        profile?.scholarship_type ?? profile?.scholarship_source ?? user.scholarship_type ?? user.scholarship_source,
+        SCHOLARSHIP_TYPE_OPTIONS
+      ));
       setTypoFullName([firstName, middleName, lastName, suffix].filter(Boolean).join(' ') || currentFullName);
-      setSearchBanner({ type: 'success', text: 'User account found!' });
+      const accountStatus = String(user.status || '').trim().toLowerCase();
+      const isPendingInvitation = accountStatus === 'pending' || user.setup_completed === false;
+      const isActiveAndSetupComplete = accountStatus === 'active' && user.setup_completed === true;
+      setSearchBanner(
+        isPendingInvitation
+          ? { type: 'warning', text: 'Pending Invitation Found' }
+          : isActiveAndSetupComplete
+            ? { type: 'success', text: 'User account found!' }
+            : { type: 'warning', text: 'Account status requires review.' }
+      );
     } catch (err: any) {
       clearTypoLookupResult();
       setSearchBanner({ type: 'error', text: err.message || 'Lookup failed.' });
@@ -315,7 +379,11 @@ useEffect(() => {
   const [emailModalTab, setEmailModalTab] = useState<'update' | 'history'>('update');
   const [emailHistoryList, setEmailHistoryList] = useState<any[]>([]);
   const [isFetchingEmailHistory, setIsFetchingEmailHistory] = useState(false);
-  const [searchBanner, setSearchBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [searchBanner, setSearchBanner] = useState<{ type: 'success' | 'warning' | 'error'; text: string } | null>(null);
+  const isPendingCredentialUser = Boolean(typoTargetUser && (
+    String(typoTargetUser.status || '').trim().toLowerCase() === 'pending'
+    || typoTargetUser.setup_completed === false
+  ));
   const hasScholarStatus = /\bscholar\b/i.test(typoScholarStatus)
     && !/\b(?:not|non)[-\s]+scholar\b/i.test(typoScholarStatus);
   const credentialRoleLabel = (() => {
@@ -3900,7 +3968,13 @@ useEffect(() => {
                 {searchBanner && (
                   <div
                     role={searchBanner.type === 'error' ? 'alert' : 'status'}
-                    className={searchBanner.type === 'success' ? 'text-emerald-600 bg-emerald-50 p-2 rounded' : 'text-rose-600 bg-rose-50 p-2 rounded'}
+                    className={
+                      searchBanner.type === 'success'
+                        ? 'text-emerald-700 bg-emerald-50 border border-emerald-200 p-2 rounded'
+                        : searchBanner.type === 'warning'
+                          ? 'text-amber-800 bg-amber-50 border border-amber-200 p-2 rounded'
+                          : 'text-rose-600 bg-rose-50 p-2 rounded'
+                    }
                   >
                     {searchBanner.text}
                   </div>
@@ -3915,7 +3989,16 @@ useEffect(() => {
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Account Status</label>
-                    <input type="text" value={typoTargetUser.status || 'Not set'} readOnly className="w-full border border-slate-200 rounded-lg bg-white p-2.5 text-xs font-semibold text-slate-700" />
+                    <input
+                      type="text"
+                      value={typoTargetUser.status || 'Not set'}
+                      readOnly
+                      className={`w-full rounded-lg border p-2.5 text-xs font-semibold ${
+                        isPendingCredentialUser
+                          ? 'border-amber-200 bg-amber-100 text-amber-800'
+                          : 'border-slate-200 bg-white text-slate-700'
+                      }`}
+                    />
                   </div>
                 </div>
               )}
@@ -3984,10 +4067,8 @@ useEffect(() => {
                 <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Biological Sex</label>
                 <select value={typoSex} disabled={!isEditingCreds} onChange={e => setTypoSex(e.target.value)} className="w-full border border-slate-200 rounded-lg p-2.5 text-xs">
                   <option value="">Leave unchanged</option>
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                  <option value="Other">Other</option>
-                  <option value="Prefer not to say">Prefer not to say</option>
+                  {typoSex && !SEX_OPTIONS.includes(typoSex) && <option value={typoSex}>{typoSex}</option>}
+                  {SEX_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
                 </select>
               </div>
 
@@ -4002,22 +4083,16 @@ useEffect(() => {
                     <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Civil Status</label>
                     <select value={typoCivilStatus} disabled={!isEditingCreds} onChange={e => setTypoCivilStatus(e.target.value)} className="w-full border border-slate-200 rounded-lg p-2.5 text-xs">
                       <option value="">Leave unchanged</option>
-                      <option value="Single">Single</option>
-                      <option value="Married">Married</option>
-                      <option value="Widowed">Widowed</option>
-                      <option value="Separated">Separated</option>
+                      {typoCivilStatus && !CIVIL_STATUS_OPTIONS.includes(typoCivilStatus) && <option value={typoCivilStatus}>{typoCivilStatus}</option>}
+                      {CIVIL_STATUS_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
                     </select>
                   </div>
                   {![2, 3].includes(typoTargetUser?.role_id ?? 0) && <div>
                     <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Education</label>
                     <select value={typoEducation} disabled={!isEditingCreds} onChange={e => setTypoEducation(e.target.value)} className="w-full border border-slate-200 rounded-lg p-2.5 text-xs">
                       <option value="">Leave unchanged</option>
-                      <option value="Elementary">Elementary</option>
-                      <option value="High School">High School</option>
-                      <option value="Vocational">Vocational</option>
-                      <option value="College">College</option>
-                      <option value="Post-Graduate">Post-Graduate</option>
-                      <option value="Out of School Youth">Out of School Youth</option>
+                      {typoEducation && !EDUCATION_OPTIONS.includes(typoEducation) && <option value={typoEducation}>{typoEducation}</option>}
+                      {EDUCATION_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
                     </select>
                   </div>}
                   {![2, 3].includes(typoTargetUser?.role_id ?? 0) && <div>
@@ -4032,22 +4107,16 @@ useEffect(() => {
                     <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Year Level</label>
                     <select value={typoYearLevel} disabled={!isEditingCreds} onChange={e => setTypoYearLevel(e.target.value)} className="w-full border border-slate-200 rounded-lg p-2.5 text-xs">
                       <option value="">Leave blank if unchanged</option>
-                      <option value="1st Year">1st Year</option>
-                      <option value="2nd Year">2nd Year</option>
-                      <option value="3rd Year">3rd Year</option>
-                      <option value="4th Year">4th Year</option>
-                      <option value="5th Year">5th Year</option>
-                      <option value="Graduate">Graduate</option>
+                      {typoYearLevel && !YEAR_LEVEL_OPTIONS.some(({ value }) => value === typoYearLevel) && <option value={typoYearLevel}>{typoYearLevel}</option>}
+                      {YEAR_LEVEL_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
                     </select>
                   </div>}
                   {![2, 3].includes(typoTargetUser?.role_id ?? 0) && <div>
                     <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Employment Status</label>
                     <select value={typoEmploymentStatus} disabled={!isEditingCreds} onChange={e => setTypoEmploymentStatus(e.target.value)} className="w-full border border-slate-200 rounded-lg p-2.5 text-xs">
                       <option value="">Leave unchanged</option>
-                      <option value="Employed">Employed</option>
-                      <option value="Unemployed">Unemployed</option>
-                      <option value="Self-Employed">Self-Employed</option>
-                      <option value="Student">Student</option>
+                      {typoEmploymentStatus && !EMPLOYMENT_STATUS_OPTIONS.includes(typoEmploymentStatus) && <option value={typoEmploymentStatus}>{typoEmploymentStatus}</option>}
+                      {EMPLOYMENT_STATUS_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
                     </select>
                   </div>}
                   {![2, 3].includes(typoTargetUser?.role_id ?? 0) && <div>
@@ -4057,16 +4126,13 @@ useEffect(() => {
                       if (!/\bscholar\b/i.test(e.target.value) || /\b(?:not|non)[-\s]+scholar\b/i.test(e.target.value)) setTypoScholarshipType('');
                     }} placeholder="e.g. Scholar, Not Scholar" className="w-full border border-slate-200 rounded-lg p-2.5 text-xs" />
                   </div>}
-                  {hasScholarStatus && ![2, 3].includes(typoTargetUser?.role_id ?? 0) && (
+                  {(hasScholarStatus || Boolean(typoScholarshipType)) && ![2, 3].includes(typoTargetUser?.role_id ?? 0) && (
                     <div>
                       <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Scholarship Type</label>
                       <select value={typoScholarshipType} disabled={!isEditingCreds} onChange={e => setTypoScholarshipType(e.target.value)} className="w-full border border-slate-200 rounded-lg p-2.5 text-xs">
                         <option value="">Select scholarship type</option>
-                        <option value="Government">Government</option>
-                        <option value="Private">Private</option>
-                        <option value="Academic">Academic</option>
-                        <option value="NGO">NGO</option>
-                        <option value="Other">Other</option>
+                        {typoScholarshipType && !SCHOLARSHIP_TYPE_OPTIONS.includes(typoScholarshipType) && <option value={typoScholarshipType}>{typoScholarshipType}</option>}
+                        {SCHOLARSHIP_TYPE_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
                       </select>
                     </div>
                   )}
