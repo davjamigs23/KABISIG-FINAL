@@ -62,6 +62,7 @@ const isDisplayedOfficial = (official: any) => {
 interface SuperAdminPagesProps {
   barangays: BarangayTenant[];
   programs: Program[];
+  financialRefreshVersion: number;
   notifications?: any[];
   auditLogs: SystemAuditLog[];
   onSyncBarangay: (id: string, updates: Partial<BarangayTenant>) => void;
@@ -86,6 +87,7 @@ interface FederationBarangayAnalyticsRow {
 export default function SuperAdminPages({
   barangays,
   programs,
+  financialRefreshVersion,
   notifications = [],
   auditLogs,
   onSyncBarangay,
@@ -613,8 +615,8 @@ useEffect(() => {
     return () => window.removeEventListener('focus', handleFocus);
   }, [onRefreshAuditLogs]);
 useEffect(() => {
-    
     let isMounted = true;
+  setAnalyticsLoading(true);
     kabisigApi.getFederationAnalytics().then((analytics) => {
       if (!isMounted) return;
       if (analytics) {
@@ -630,7 +632,7 @@ useEffect(() => {
     });
 
     return () => { isMounted = false; };
-  }, []);
+  }, [financialRefreshVersion]);
 
   // Calculate Aggregated Metrics
   const citywideTotals = federationAnalytics?.citywide_totals;

@@ -28,12 +28,23 @@ export default function ProgramTrendD3({ data }: ProgramTrendD3Props) {
     const margin = { top: 20, right: 18, bottom: 34, left: 38 };
     const x = d3.scalePoint<string>().domain(data.map((point) => point.label)).range([margin.left, width - margin.right]);
     const y = d3.scaleLinear().domain([0, d3.max(data, (point) => point.participants) || 1]).nice().range([height - margin.bottom, margin.top]);
+    const tickStep = Math.max(1, Math.ceil((data.length - 1) / 7));
+    const xTickLabels = data
+      .filter((_, index) => index % tickStep === 0 || index === data.length - 1)
+      .map((point) => point.label);
+    const formatDate = d3.utcFormat('%b %d');
 
     svg.attr('viewBox', `0 0 ${width} ${height}`).attr('role', 'img').attr('aria-label', 'Program participation trend');
 
     svg.append('g')
       .attr('transform', `translate(0,${height - margin.bottom})`)
-      .call(d3.axisBottom(x).tickSize(0))
+      .call(d3.axisBottom(x)
+        .tickValues(xTickLabels)
+        .tickFormat((label) => {
+          const date = new Date(String(label));
+          return Number.isNaN(date.getTime()) ? String(label) : formatDate(date);
+        })
+        .tickSize(0))
       .call((axis) => axis.select('.domain').attr('stroke', '#e2e8f0'))
       .call((axis) => axis.selectAll('text').attr('fill', '#64748b').attr('font-size', '10px'));
 

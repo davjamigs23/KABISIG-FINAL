@@ -1851,14 +1851,20 @@ router.get(
   async (req: Request, res: Response): Promise<void> => {
     const { active_only } = req.query;
 
-    const authUser = (req as any).user;
+    const authUser = (req as AuthRequest).user!;
     let q = supabaseAdmin
       .from('account_restrictions')
       .select('id, user_id, tenant_id, restriction_type, reason, detection_details, admin_id, admin_notes, expires_at, is_active, review_history, created_at, updated_at')
       .order('created_at', { ascending: false })
       .limit(200);
 
-    if (authUser && authUser.role_id === 2) q = q.eq('tenant_id', authUser.tenant_id);
+    if (authUser.role_id === 2) {
+      if (!authUser.tenant_id) {
+        sendError(res, 'Tenant scope missing from session.', 403);
+        return;
+      }
+      q = q.eq('tenant_id', authUser.tenant_id);
+    }
     if (active_only === 'true') q = q.eq('is_active', true);
 
     const { data: rows, error } = await q;

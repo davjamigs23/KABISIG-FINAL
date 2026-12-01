@@ -45,6 +45,24 @@ function getAge(birthdate: string): number {
   return age;
 }
 
+function requireProgramEditor(req: Request, res: Response, next: express.NextFunction): void {
+  const user = (req as AuthRequest).user;
+  if (!user) {
+    sendError(res, 'Authentication required.', 401);
+    return;
+  }
+
+  const canEditPrograms = user.role_id === 1
+    || user.role_id === 2
+    || (user.role_id === 3 && /kagawad/i.test(user.official_role || ''));
+  if (!canEditPrograms) {
+    sendError(res, 'Only the Chairperson, Super Admin, or SK Kagawad can manage programs.', 403);
+    return;
+  }
+
+  next();
+}
+
 async function findOverlappingProgram(
   tenantId: string,
   startDate: string,
@@ -289,6 +307,7 @@ router.post(
   authenticateUser,
   requireActiveUser,
   requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireProgramEditor,
   async (req: Request, res: Response): Promise<void> => {
     const parseResult = CreateProgramSchema.safeParse(req.body);
     if (!parseResult.success) {
@@ -379,6 +398,7 @@ router.put(
   authenticateUser,
   requireActiveUser,
   requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL', 'SUPER_ADMIN'),
+  requireProgramEditor,
   async (req: Request, res: Response): Promise<void> => {
     const id = String(req.params.id || '');
     const user = (req as AuthRequest).user!;

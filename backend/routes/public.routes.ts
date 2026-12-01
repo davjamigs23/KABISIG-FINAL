@@ -92,7 +92,7 @@ router.get('/expenses', async (_req: Request, res: Response): Promise<void> => {
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabaseAdmin
       .from('expense')
-      .select('id, tenant_id, budget_id, program_id, title, description, gross_amount, tax_type, tax_rate, tax_amount, net_amount, expense_date, status')
+      .select('id, tenant_id, budget_id, program_id, gross_amount, tax_type, tax_rate, tax_amount, net_amount, expense_date, status')
       .order('expense_date', { ascending: false })
       .order('id', { ascending: true })
       .range(offset, offset + pageSize - 1);
@@ -172,12 +172,22 @@ router.get('/expenses', async (_req: Request, res: Response): Promise<void> => {
     const tenantId = expense.tenant_id || budget?.tenant_id;
     const expenseCategory = budget?.category || 'Uncategorized';
     return {
-      ...expense,
+      id: expense.id,
+      tenant_id: tenantId || null,
+      budget_id: expense.budget_id,
+      program_id: expense.program_id,
+      gross_amount: expense.gross_amount,
+      tax_type: expense.tax_type,
+      tax_rate: expense.tax_rate,
+      tax_amount: expense.tax_amount,
+      net_amount: expense.net_amount,
+      expense_date: expense.expense_date,
+      status: expense.status,
       category: expenseCategory,
       expense_category: expenseCategory,
       aip_reference: program?.aip_reference || null,
       barangay_name: tenantId ? barangayNames.get(tenantId) || null : null,
-      payee_name: expense.title || 'N/A',
+      payee_name: 'Not disclosed',
       budget,
       program: program ? { title: program.title, aip_reference: program.aip_reference } : null,
     };
@@ -472,7 +482,7 @@ router.get('/programs/:id/budget', async (req: Request, res: Response): Promise<
 
   const { data: expenses, error: eErr } = await supabaseAdmin
     .from('expense')
-    .select('id, title, description, gross_amount, status, expense_date')
+    .select('id, gross_amount, status, expense_date, budget:budget_id(category)')
     .eq('program_id', programId)
     .eq('tenant_id', program.tenant_id)
     .in('status', ['approved', 'pending'])
@@ -508,7 +518,16 @@ router.get('/programs/:id/budget', async (req: Request, res: Response): Promise<
         remaining_balance: remaining,
         utilization_rate: Number(utilization.toFixed(1)),
       },
-      expenses: expenses || [],
+      expenses: (expenses || []).map((expense: any) => {
+        const expenseBudget = Array.isArray(expense.budget) ? expense.budget[0] : expense.budget;
+        return {
+          id: expense.id,
+          category: expenseBudget?.category || 'Program expense',
+          gross_amount: expense.gross_amount,
+          status: expense.status,
+          expense_date: expense.expense_date,
+        };
+      }),
     },
     'Program budget breakdown retrieved.'
   );

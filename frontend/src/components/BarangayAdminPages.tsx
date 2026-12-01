@@ -1645,13 +1645,6 @@ export default function BarangayAdminPages({
     { name: 'Other', value: otherCount, color: '#f59e0b' }
   ];
 
-  const programParticipationData = programs.length > 0 ? programs.map(p => ({
-    name: p.title.length > 22 ? p.title.slice(0, 20) + '...' : p.title,
-    count: p.registeredCount || registrations.filter(r => r.programId === p.id).length || 0
-  })) : [
-    { name: 'No Active Programs', count: 0 }
-  ];
-
   const budgetPrograms = programs.filter(program => {
     if (['heha', 'aaaa'].includes(program.title.trim().toLowerCase())) return false;
     const yr = Number(budgetYear);
@@ -2445,7 +2438,7 @@ return (
                   {_filterPrograms.length > 0 ? (
                     <div className="h-72 w-full min-w-0">
                       <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-                        <BarChart data={_filterPrograms.slice(0, 10).map(p => ({ name: p.title.substring(0, 15) + '...', registered: p.registeredCount || 0, capacity: p.maxParticipants || 10 }))} margin={{ top: 20, right: 30, left: 20, bottom: 80 }}>
+                        <BarChart data={_filterPrograms.slice(0, 10).map(p => ({ name: p.title.substring(0, 15) + '...', registered: p.registeredCount || 0, capacity: Number(p.maxParticipants) || 0 }))} margin={{ top: 20, right: 30, left: 20, bottom: 80 }}>
                           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                           <XAxis dataKey="name" interval={0} angle={0} textAnchor="middle" height={60} tickFormatter={(value) => { const name = String(value || ''); return name.length > 12 ? `${name.substring(0, 12)}...` : name; }} tick={{ fontSize: 10, fill: '#475569' }} axisLine={false} tickLine={false} />
                           <YAxis tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />

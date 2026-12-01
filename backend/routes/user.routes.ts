@@ -1948,6 +1948,10 @@ router.get('/suspended', authenticateUser, requireActiveUser, requireRoles('BARA
     let query = supabaseAdmin.from('users').select('id, email, full_name, status, suspension_reason, tenant_id').eq('status', 'suspended');
     
     if (user.role !== 'SUPER_ADMIN') {
+      if (!user.tenant_id) {
+        sendError(res, 'Tenant scope missing from session.', 403);
+        return;
+      }
       query = query.eq('tenant_id', user.tenant_id);
     }
     

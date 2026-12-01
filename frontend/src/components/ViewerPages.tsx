@@ -1338,9 +1338,9 @@ export default function ViewerPages({
                     <table className="w-full text-left text-xs text-slate-600">
                       <thead className="bg-slate-50 text-[10px] text-slate-500 font-bold uppercase border-b border-slate-200">
                         <tr>
-                          <th className="px-5 py-3">Initiative Description</th>
+                          <th className="px-5 py-3">Expense Category / Barangay</th>
                           <th className="px-5 py-3 text-right">Gross Amount</th>
-                          <th className="px-5 py-3">Supplier / Payee</th>
+                          <th className="px-5 py-3">Program / Recipient</th>
                           <th className="px-5 py-3 text-center">Tax Class</th>
                           <th className="px-5 py-3 text-right">Tax Withheld</th>
                           <th className="px-5 py-3 text-right">Net Disbursement</th>
@@ -1380,8 +1380,9 @@ export default function ViewerPages({
                             <td className="px-5 py-3.5 text-right font-mono text-slate-800">
                               {'\u20B1'}{Number(exp.gross_amount ?? exp.amount ?? 0).toLocaleString()}
                             </td>
-                            <td className={`px-5 py-3.5 ${exp.title ? 'text-slate-600' : 'text-slate-400 italic'}`}>
-                              {exp.title || 'Unspecified'}
+                            <td className="px-5 py-3.5 text-slate-600">
+                              <span className="block">{exp.program?.title || 'Program expense'}</span>
+                              <span className="block text-xs text-slate-400 italic">Recipient not disclosed</span>
                             </td>
                             <td className="px-5 py-3.5 text-center">
                               <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-[10px] font-bold">

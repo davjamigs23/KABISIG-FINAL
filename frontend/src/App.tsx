@@ -1720,6 +1720,11 @@ function AppContent() {
         <SuperAdminPages 
           barangays={tenants}
           programs={programs}
+          financialRefreshVersion={
+            realtimeRefreshVersions.program
+            + realtimeRefreshVersions.budget
+            + realtimeRefreshVersions.expense
+          }
           notifications={notifications}
           auditLogs={auditLogs}
           onSyncBarangay={(id, updates) => {
