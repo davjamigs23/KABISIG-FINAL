@@ -2,6 +2,7 @@ import { ShieldAlert } from 'lucide-react';
 import React, { useState, useEffect, useRef } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { formatBirthdate, getPhilippineDateString } from '../lib/dateUtils';
+import { YOUTH_SECTOR_OPTIONS } from '../lib/youthSectorOptions';
 import { 
   User, 
   Users,
@@ -3019,11 +3020,9 @@ export default function YouthPages({
                         required
                       >
                         <option value="">Select Youth Sector</option>
-                        <option value="In-School Youth">In-School Youth</option>
-                        <option value="Out-of-School Youth">Out-of-School Youth (OSY)</option>
-                        <option value="Working Youth">Working Youth</option>
-                        <option value="Youth with Special Needs / PWD">Youth with Special Needs / PWD</option>
-                        <option value="Solo Parent Youth">Solo Parent Youth</option>
+                        {YOUTH_SECTOR_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>{option.label}</option>
+                        ))}
                       </select>
                     </div>
                     <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">

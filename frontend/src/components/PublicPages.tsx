@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { getPhilippineDateString } from '../lib/dateUtils';
+import { YOUTH_SECTOR_OPTIONS } from '../lib/youthSectorOptions';
 // Logo served from /public/icon.png (single source of truth)
 import { 
   Building, 
@@ -487,8 +488,8 @@ export default function PublicPages({
       setSignUpStep(1);
       return;
     }
-    if (!signUpForm.educational_status || !signUpForm.course.trim() || !signUpForm.school.trim() || !signUpForm.employment_status) {
-      showPopup("Please go back to Step 3 and fill out Educational Attainment, Course / Program, School / University, and Employment Status.");
+    if (!signUpForm.educational_status || !signUpForm.course.trim() || !signUpForm.school.trim() || !signUpForm.employment_status || !signUpForm.youthSector) {
+      showPopup("Please go back to Step 3 and complete the education, employment, and youth sector fields.");
       setSignUpStep(3);
       return;
     }
@@ -662,7 +663,7 @@ export default function PublicPages({
           privacy_consent: signUpForm.privacy_consent,
           id_type: signUpForm.idFrontFile ? signUpForm.idType : undefined,
           id_number: signUpForm.idFrontFile ? signUpForm.idNumber.trim() : undefined,
-          youth_sector: signUpForm.youthSector || (educationalStatus === 'Out of School Youth' ? 'Out-of-School Youth' : 'In-School Youth'),
+          youth_sector: signUpForm.youthSector,
           course: signUpForm.course,
           school: signUpForm.school,
           year: signUpForm.year,
@@ -1399,6 +1400,19 @@ export default function PublicPages({
   <option value="Unemployed">Unemployed</option>
 </select>
 
+<label className="block text-xs font-bold text-slate-700 mb-1.5 font-sans mt-4">Youth Sector <span className="text-red-500">*</span></label>
+<select
+  value={signUpForm.youthSector}
+  onChange={(e) => setSignUpForm(previous => ({ ...previous, youthSector: e.target.value }))}
+  className="w-full pl-3 pr-8 py-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none appearance-none cursor-pointer"
+  required
+>
+  <option value="" disabled>Select Youth Sector</option>
+  {YOUTH_SECTOR_OPTIONS.map((option) => (
+    <option key={option.value} value={option.value}>{option.label}</option>
+  ))}
+</select>
+
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 font-sans mt-4">Year Level <span className="text-red-500">*</span></label>
                 <input type="text" value={signUpForm.year || ""} onChange={(e) => setSignUpForm({...signUpForm, year: e.target.value})} placeholder="" className="w-full pl-3 pr-8 py-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none" required />
 
@@ -1746,13 +1760,13 @@ export default function PublicPages({
                           if (!signUpForm.guardianContact.trim()) { showPopup('Parent or guardian contact number is required.'); return; }
                         }
                         if (signUpStep === 3) {
-                          if (!signUpForm.educational_status.trim() || !signUpForm.course.trim() || !signUpForm.school.trim() || !signUpForm.employment_status.trim()) { showPopup('Educational level, course/program, school, and employment status are required.'); return; }
+                          if (!signUpForm.educational_status.trim() || !signUpForm.course.trim() || !signUpForm.school.trim() || !signUpForm.employment_status.trim() || !signUpForm.youthSector) { showPopup('Education, course/program, school, employment status, and youth sector are required.'); return; }
                         }
                         setSignUpStep(signUpStep + 1);
                       }}
                       disabled={
                         (signUpStep === 1 && (!signUpForm.birthdate || calculateAgeFromISODate(signUpForm.birthdate) < 15 || calculateAgeFromISODate(signUpForm.birthdate) > 30))
-                        || (signUpStep === 3 && (!signUpForm.educational_status.trim() || !signUpForm.course.trim() || !signUpForm.school.trim() || !signUpForm.employment_status.trim()))
+                        || (signUpStep === 3 && (!signUpForm.educational_status.trim() || !signUpForm.course.trim() || !signUpForm.school.trim() || !signUpForm.employment_status.trim() || !signUpForm.youthSector))
                       }
                       className="w-full mt-4 py-3 bg-[#091d64] hover:bg-[#061344] text-white font-bold rounded-lg shadow-sm transition-all active:scale-[0.99] text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
                     >

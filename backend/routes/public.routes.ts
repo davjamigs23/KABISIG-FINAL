@@ -266,8 +266,8 @@ router.get('/demographics', async (_req: Request, res: Response): Promise<void> 
   const ageBuckets = { '15-17': 0, '18-24': 0, '25-30': 0 };
 
   for (const p of list as any[]) {
-    if (p.is_pwd || p.youth_sector === 'PWD') pwdCount++;
-    if (p.is_solo_parent || p.youth_sector === 'Solo Parent') soloParentCount++;
+    if (p.is_pwd || ['PWD', 'Youth with Special Needs', 'Youth with Special Needs / PWD'].includes(p.youth_sector)) pwdCount++;
+    if (p.is_solo_parent || ['Solo Parent', 'Solo Parent Youth'].includes(p.youth_sector)) soloParentCount++;
     const s = p.sex || 'Unspecified';
     sexCounts[s] = (sexCounts[s] || 0) + 1;
 

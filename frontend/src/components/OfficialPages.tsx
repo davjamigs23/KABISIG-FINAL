@@ -1,5 +1,6 @@
 
 import { formatCurrencyInput } from '../lib/utils';
+import { YOUTH_SECTOR_OPTIONS } from '../lib/youthSectorOptions';
 import ProfileSettings from './ProfileSettings';
 import { useRef, useState, useEffect, useMemo, type FormEvent } from 'react';
 import { composeFullName, splitFullName } from '../lib/name';
@@ -173,17 +174,7 @@ const EMPLOYMENT_STATUS_FILTER_OPTIONS = [
   { value: 'Student', label: 'Student' },
   { value: 'Employed', label: 'Employed' },
   { value: 'Unemployed', label: 'Unemployed' },
-  { value: 'Self-Employed', label: 'Self-employed' },
-  { value: 'Working Student', label: 'Working Student' },
-] as const;
-
-const YOUTH_SECTOR_FILTER_OPTIONS = [
-  { value: 'In-School Youth', label: 'In-School Youth' },
-  { value: 'Out-of-School Youth', label: 'Out-of-School Youth (OSY)' },
-  { value: 'Working Youth', label: 'Working Youth' },
-  { value: 'Youth with Special Needs / PWD', label: 'Youth with Special Needs / PWD' },
-  { value: 'Solo Parent Youth', label: 'Solo Parent Youth' },
-  { value: 'Indigenous Youth', label: 'Indigenous Youth' },
+  { value: 'Self-Employed', label: 'Self-Employed' },
 ] as const;
 
 const YOUTH_SECTOR_FILTER_ALIASES: Record<string, string[]> = {
@@ -219,7 +210,7 @@ function matchesYouthDirectoryFilter(youth: YouthProfile, category: string): boo
   );
   if (employmentOption) return employmentStatus === normalizedCategory;
 
-  const youthSectorOption = YOUTH_SECTOR_FILTER_OPTIONS.find(
+  const youthSectorOption = YOUTH_SECTOR_OPTIONS.find(
     (option) => normalizeYouthFilterValue(option.value) === normalizedCategory
   );
   if (youthSectorOption) {
@@ -3447,13 +3438,17 @@ export default function OfficialPages({
 
                       <div className="p-3.5 rounded-xl border border-purple-100 bg-purple-50/30 text-center space-y-1">
                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">PWD Youth</span>
-                        <h4 className="text-xl font-black text-purple-600">{filteredYouth.filter(y => y.isPwd).length}</h4>
+                        <h4 className="text-xl font-black text-purple-600">
+                          {filteredYouth.filter(y => matchesYouthDirectoryFilter(y, 'Youth with Special Needs / PWD')).length}
+                        </h4>
                         <span className="text-[9px] font-bold text-purple-700 bg-purple-100/60 px-1.5 py-0.2 rounded inline-block">Special Needs</span>
                       </div>
 
                       <div className="p-3.5 rounded-xl border border-rose-100 bg-rose-50/30 text-center space-y-1">
                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Solo Parents</span>
-                        <h4 className="text-xl font-black text-rose-600">{filteredYouth.filter(y => y.isSoloParent).length}</h4>
+                        <h4 className="text-xl font-black text-rose-600">
+                          {filteredYouth.filter(y => matchesYouthDirectoryFilter(y, 'Solo Parent Youth')).length}
+                        </h4>
                         <span className="text-[9px] font-bold text-rose-700 bg-rose-100/60 px-1.5 py-0.2 rounded inline-block">Assistance Eligible</span>
                       </div>
                     </div>
@@ -6081,7 +6076,7 @@ export default function OfficialPages({
                     ))}
                   </optgroup>
                   <optgroup label="Youth Sector">
-                    {YOUTH_SECTOR_FILTER_OPTIONS.map((option) => (
+                    {YOUTH_SECTOR_OPTIONS.map((option) => (
                       <option key={option.value} value={option.value}>{option.label}</option>
                     ))}
                   </optgroup>

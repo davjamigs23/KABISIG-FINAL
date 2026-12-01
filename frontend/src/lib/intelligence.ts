@@ -44,8 +44,10 @@ export function classifyDemographics(profile: YouthProfile): string[] {
 
   // 4. PWD (Persons with Disabilities) Classification
   if (
+    profile.isPwd ||
     profile.youthSector === 'PWD' || 
-    profile.youthSector === 'Youth with Special Needs'
+    profile.youthSector === 'Youth with Special Needs' ||
+    profile.youthSector === 'Youth with Special Needs / PWD'
   ) {
     categories.push('PWD');
   }
@@ -53,7 +55,9 @@ export function classifyDemographics(profile: YouthProfile): string[] {
   // 5. Solo Parent Classification
   if (
     profile.civilStatus === 'Single Parent' || 
-    profile.youthSector === 'Solo Parent'
+    profile.isSoloParent ||
+    profile.youthSector === 'Solo Parent' ||
+    profile.youthSector === 'Solo Parent Youth'
   ) {
     categories.push('Solo Parent');
   }
@@ -224,7 +228,12 @@ export function detectLowEngagement(
         if (p.employmentStatus === 'Out-of-School Youth' || p.youthSector === 'Out-of-School Youth') {
           outreach.push('Invite to free SK Skills/Vocational training programs');
           outreach.push('Conduct Purok-level educational counseling visitation');
-        } else if (p.youthSector === 'PWD') {
+        } else if (
+          p.isPwd
+          || p.youthSector === 'PWD'
+          || p.youthSector === 'Youth with Special Needs'
+          || p.youthSector === 'Youth with Special Needs / PWD'
+        ) {
           outreach.push('Coordinate inclusive home-based medical support updates');
         } else {
           outreach.push('Send invitations to general community sports leagues and assemblies');
