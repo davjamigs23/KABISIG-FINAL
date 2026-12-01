@@ -1,4 +1,4 @@
-# === Environment & Secrets ===
+﻿# === Environment & Secrets ===
 .env
 .env.local
 .env.development
@@ -61,7 +61,9 @@ desktop.ini
 coverage/
 .nyc_output
 # AI Scripts
-*.mjs
+
 seed-*.ts
 test-*.js
 backend/dist/
+!postcss.config.mjs
+!next.config.mjs
