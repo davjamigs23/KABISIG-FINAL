@@ -184,10 +184,14 @@ router.get('/', optionalAuthenticateUser, async (req: Request, res: Response): P
     const officialUserIds = (allUsers || []).map((official) => official.id);
     const profileSexByUserId = new Map<string, string | null>();
     if (officialUserIds.length > 0) {
-      const { data: profiles, error: profilesError } = await supabaseAdmin
+      let profilesQuery = supabaseAdmin
         .from('resident_profile')
         .select('user_id, sex')
         .in('user_id', officialUserIds);
+      if (tenantScopedViewer) {
+        profilesQuery = profilesQuery.eq('tenant_id', viewer!.tenant_id!);
+      }
+      const { data: profiles, error: profilesError } = await profilesQuery;
       if (profilesError) {
         sendError(res, `Failed to load official profile details: ${profilesError.message}`, 500);
         return;

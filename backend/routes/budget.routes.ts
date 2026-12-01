@@ -185,10 +185,14 @@ router.get(
     .filter((id): id is string => typeof id === 'string' && id.length > 0))];
   const programById = new Map<string, { aip_reference: string | null }>();
   if (programIds.length > 0) {
-    const { data: programs, error: programsError } = await supabaseAdmin
+    let programsQuery = supabaseAdmin
       .from('program')
       .select('id, aip_reference')
       .in('id', programIds);
+    if (user.role !== 'SUPER_ADMIN') {
+      programsQuery = programsQuery.eq('tenant_id', user.tenant_id!);
+    }
+    const { data: programs, error: programsError } = await programsQuery;
     if (programsError) {
       sendError(res, `Failed to retrieve budget program references: ${programsError.message}`, 500);
       return;

@@ -136,6 +136,10 @@ router.put(
     }
 
     const admin = (req as AuthRequest).user!;
+    if (admin.role_id !== 2) {
+      sendError(res, 'Only the Barangay Chairperson can review youth applications.', 403);
+      return;
+    }
     if (!admin.tenant_id) {
       sendError(res, 'A Barangay tenant is required to review youth applications.', 403);
       return;
@@ -2202,18 +2206,28 @@ router.get(
     const userIds = users.map(u => u.id);
 
     // Fetch FULL resident profiles for these users
-    const { data: profiles } = await supabaseAdmin
+    const { data: profiles, error: profilesError } = await supabaseAdmin
       .from('resident_profile')
       .select('*')
+      .eq('tenant_id', user.tenant_id)
       .in('user_id', userIds);
+    if (profilesError) {
+      sendError(res, 'Failed to load youth directory profiles: ' + profilesError.message, 500);
+      return;
+    }
 
     const profileMap = new Map(profiles?.map((p: any) => [p.user_id, p]) || []);
 
     // Fetch program registrations for these users
-    const { data: registrations } = await supabaseAdmin
+    const { data: registrations, error: registrationsError } = await supabaseAdmin
       .from('program_registrations')
       .select('user_id, program:program_id(title)')
+      .eq('tenant_id', user.tenant_id)
       .in('user_id', userIds);
+    if (registrationsError) {
+      sendError(res, 'Failed to load youth directory registrations: ' + registrationsError.message, 500);
+      return;
+    }
 
     const programMap = new Map<string, string[]>();
     registrations?.forEach((r: any) => {

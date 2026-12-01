@@ -169,10 +169,6 @@ export function requireRoles(...allowedRoles: RoleName[]) {
       return;
     }
 
-    if (user.role === 'SUPER_ADMIN') {
-      return next();
-    }
-
     if (!allowedRoles.includes(user.role)) {
       sendError(
         res,
