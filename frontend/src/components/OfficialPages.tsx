@@ -169,6 +169,77 @@ function normalizeZone(zone: string): string {
   return `Zone ${normalized}`;
 }
 
+const EMPLOYMENT_STATUS_FILTER_OPTIONS = [
+  { value: 'Student', label: 'Student' },
+  { value: 'Employed', label: 'Employed' },
+  { value: 'Unemployed', label: 'Unemployed' },
+  { value: 'Self-Employed', label: 'Self-employed' },
+  { value: 'Working Student', label: 'Working Student' },
+] as const;
+
+const YOUTH_SECTOR_FILTER_OPTIONS = [
+  { value: 'In-School Youth', label: 'In-School Youth' },
+  { value: 'Out-of-School Youth', label: 'Out-of-School Youth (OSY)' },
+  { value: 'Working Youth', label: 'Working Youth' },
+  { value: 'Youth with Special Needs / PWD', label: 'Youth with Special Needs / PWD' },
+  { value: 'Solo Parent Youth', label: 'Solo Parent Youth' },
+  { value: 'Indigenous Youth', label: 'Indigenous Youth' },
+] as const;
+
+const YOUTH_SECTOR_FILTER_ALIASES: Record<string, string[]> = {
+  'in school youth': ['in school youth'],
+  'out of school youth': ['out of school youth'],
+  'working youth': ['working youth'],
+  'youth with special needs / pwd': ['youth with special needs / pwd', 'youth with special needs', 'pwd'],
+  'solo parent youth': ['solo parent youth', 'solo parent'],
+  'indigenous youth': ['indigenous youth'],
+};
+
+function normalizeYouthFilterValue(value: unknown): string {
+  return String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ');
+}
+
+function matchesYouthDirectoryFilter(youth: YouthProfile, category: string): boolean {
+  const normalizedCategory = normalizeYouthFilterValue(category);
+  const extendedYouth = youth as YouthProfile & {
+    employment_status?: string;
+    youth_sector?: string;
+    is_pwd?: boolean;
+    is_solo_parent?: boolean;
+  };
+  const employmentStatus = normalizeYouthFilterValue(
+    youth.employmentStatus || extendedYouth.employment_status || youth.employment
+  );
+  const employmentOption = EMPLOYMENT_STATUS_FILTER_OPTIONS.find(
+    (option) => normalizeYouthFilterValue(option.value) === normalizedCategory
+  );
+  if (employmentOption) return employmentStatus === normalizedCategory;
+
+  const youthSectorOption = YOUTH_SECTOR_FILTER_OPTIONS.find(
+    (option) => normalizeYouthFilterValue(option.value) === normalizedCategory
+  );
+  if (youthSectorOption) {
+    const youthSector = normalizeYouthFilterValue(youth.youthSector || extendedYouth.youth_sector);
+    if (YOUTH_SECTOR_FILTER_ALIASES[normalizedCategory]?.includes(youthSector)) return true;
+    if (normalizedCategory === 'in school youth' && !youthSector && employmentStatus === 'student') return true;
+    if (normalizedCategory === 'out of school youth' && !youthSector && employmentStatus === 'out of school youth') return true;
+    if (normalizedCategory === 'youth with special needs / pwd' && (youth.isPwd || extendedYouth.is_pwd)) return true;
+    if (normalizedCategory === 'solo parent youth' && (youth.isSoloParent || extendedYouth.is_solo_parent)) return true;
+    return false;
+  }
+
+  if (normalizedCategory === 'registered voter') return youth.is_registered_voter === true;
+  if (normalizedCategory === 'scholar') return normalizeYouthFilterValue(youth.scholarStatus) === 'scholar';
+  if (normalizedCategory === 'non scholar') return normalizeYouthFilterValue(youth.scholarStatus) === 'non scholar';
+  if (normalizedCategory === 'college') return youth.educationalLevel === 'College';
+  if (normalizedCategory === 'high school') return youth.educationalLevel === 'High School';
+  return youth.zone === category || youth.scholarStatus === category;
+}
+
 interface OfficialPagesProps {
   key?: string;
   notifications?: any[];
@@ -2401,11 +2472,7 @@ export default function OfficialPages({
     if (_youthYear != null && _youthYear !== Number(treasurerBudgetYear)) return false;
     // ---- End Fiscal Year Isolation ----
     const matchSearch = y.name.toLowerCase().includes(searchTerm.toLowerCase()) || y.email.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchCat = filterCategory === 'All'
-      ? true
-      : filterCategory === 'Student' || filterCategory === 'In School Youth' || filterCategory === 'In-School Youth'
-        ? /college|high school/i.test(y.educationalLevel || '')
-        : y.zone === filterCategory || y.scholarStatus === filterCategory;
+    const matchCat = matchesYouthDirectoryFilter(y, filterCategory);
     return matchSearch && matchCat;
   });
   const lowEngagementYouth = engagementAnalytics
@@ -6008,8 +6075,16 @@ export default function OfficialPages({
                   <option value="All">All Demographic Filters</option>
                   <optgroup label="Scholarship"><option value="Scholar">Scholar</option><option value="Non-Scholar">Non-Scholar</option></optgroup>
                   <optgroup label="Educational Level"><option value="College">College</option><option value="Senior High">Senior High</option><option value="Junior High">Junior High</option><option value="Elementary">Elementary</option><option value="Vocational">Vocational</option></optgroup>
-                  <optgroup label="Employment Status"><option value="Employed">Employed</option><option value="Unemployed">Unemployed</option><option value="Student">Student</option></optgroup>
-                  <optgroup label="Youth Sector"><option value="In-School Youth">In-School Youth</option><option value="Out-of-School Youth">Out-of-School Youth</option></optgroup>
+                  <optgroup label="Employment Status">
+                    {EMPLOYMENT_STATUS_FILTER_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Youth Sector">
+                    {YOUTH_SECTOR_FILTER_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
+                  </optgroup>
                   <optgroup label="Voter Status"><option value="Registered Voter">Registered Voter</option></optgroup>
                 </select>
               </div>
@@ -6033,25 +6108,10 @@ export default function OfficialPages({
                     {localYouthProfiles
                       .filter(y => secYouthTab === 'verified' ? (y.status === 'Approved' || y.status?.toLowerCase() === 'suspended') : isPendingYouthReview(y))
                       .filter(y => {
-                        const matchSearch = y.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                          y.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          (y.school && y.school.toLowerCase().includes(searchTerm.toLowerCase()));
-                        const matchCat = filterCategory === 'All'
-                          ? true
-                          : filterCategory === 'College'
-                            ? y.educationalLevel === 'College'
-                            : filterCategory === 'High School'
-                              ? y.educationalLevel === 'High School'
-                              : filterCategory === 'Employed'
-                                ? y.employmentStatus === 'Employed' || y.employment === 'Employed'
-                                : filterCategory === 'Unemployed'
-                                  ? y.employmentStatus === 'Unemployed' || y.employment === 'Unemployed'
-                                  : filterCategory === 'Registered Voter'
-                                    ? y.is_registered_voter === true
-                                  : filterCategory === 'Student' || filterCategory === 'In School Youth' || filterCategory === 'In-School Youth'
-                                    ? /college|high school/i.test(y.educationalLevel || '')
-                                    : y.zone === filterCategory || y.scholarStatus === filterCategory;
-                        return matchSearch && matchCat;
+                        const matchSearch = y.name.toLowerCase().includes(searchTerm.toLowerCase())
+                          || y.email.toLowerCase().includes(searchTerm.toLowerCase())
+                          || (y.school && y.school.toLowerCase().includes(searchTerm.toLowerCase()));
+                        return matchSearch && matchesYouthDirectoryFilter(y, filterCategory);
                       })
                       .map(y => (
                         <tr key={y.id} className="hover:bg-slate-50 transition-colors">

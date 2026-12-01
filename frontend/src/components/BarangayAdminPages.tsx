@@ -973,10 +973,11 @@ export default function BarangayAdminPages({
   const isMatchBarangay = (profile: YouthProfile) =>
     !currentBarangay?.id || profile.barangayId === currentBarangay.id;
   const isPendingYouthReview = (profile: YouthProfile) => {
-    const status = String(profile.status || '').toLowerCase();
-    const verificationStatus = String(profile.verificationStatus || '').toLowerCase();
-    return status !== 'rejected'
-      && (status === 'pending' || status === 'submitted' || verificationStatus === 'pending' || verificationStatus === 'submitted');
+    const status = String(profile.status || '').trim().toLowerCase();
+    const verificationStatus = String(
+      profile.verificationStatus || (profile as YouthProfile & { verification_status?: string }).verification_status || ''
+    ).trim().toLowerCase();
+    return status !== 'rejected' && (status === 'pending' || verificationStatus === 'pending');
   };
 
   const pendingRegistrations = youthProfiles.filter(profile => isPendingYouthReview(profile) && isMatchBarangay(profile));
@@ -2578,30 +2579,6 @@ return (
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                 </div>
 
-                {selectedPendingYouthIds.length > 0 && (
-                  <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 p-3">
-                    <span className="mr-auto text-xs font-bold text-[#091d64]">
-                      {selectedPendingYouthIds.length} pending application{selectedPendingYouthIds.length === 1 ? '' : 's'} selected
-                    </span>
-                    <button
-                      type="button"
-                      disabled={isBulkReviewingYouth}
-                      onClick={() => void handleBulkYouthReview('approve')}
-                      className="rounded-lg bg-emerald-700 px-3 py-2 text-[10px] font-extrabold text-white disabled:opacity-50"
-                    >
-                      {isBulkReviewingYouth ? 'Working...' : 'Approve Selected'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBulkReviewingYouth}
-                      onClick={() => void handleBulkYouthReview('reject')}
-                      className="rounded-lg bg-rose-700 px-3 py-2 text-[10px] font-extrabold text-white disabled:opacity-50"
-                    >
-                      Reject Selected
-                    </button>
-                  </div>
-                )}
-
               {/* BENEFICIARY DISTRIBUTION AUDIT */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
                 <div className="bg-white p-4 md:p-5 rounded-xl border border-amber-100 shadow-xs">
@@ -2649,6 +2626,30 @@ return (
                 </div>
               </div>
 
+                {selectedPendingYouthIds.length > 0 && (
+                  <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 p-3">
+                    <span className="mr-auto text-xs font-bold text-[#091d64]">
+                      {selectedPendingYouthIds.length} pending application{selectedPendingYouthIds.length === 1 ? '' : 's'} selected
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isBulkReviewingYouth}
+                      onClick={() => void handleBulkYouthReview('approve')}
+                      className="rounded-lg bg-emerald-700 px-3 py-2 text-[10px] font-extrabold text-white disabled:opacity-50"
+                    >
+                      {isBulkReviewingYouth ? 'Working...' : 'Approve Selected'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBulkReviewingYouth}
+                      onClick={() => void handleBulkYouthReview('reject')}
+                      className="rounded-lg bg-rose-700 px-3 py-2 text-[10px] font-extrabold text-white disabled:opacity-50"
+                    >
+                      Reject Selected
+                    </button>
+                  </div>
+                )}
+
                 <div className="border border-slate-100 rounded-lg overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
                   <table className="w-full table-fixed text-left text-xs text-slate-600 min-w-[720px] md:min-w-0">
                     <colgroup>
@@ -2663,21 +2664,23 @@ return (
                     <thead className="bg-slate-50 text-[10px] text-slate-500 font-extrabold uppercase border-b border-slate-100">
                       <tr>
                         <th className="px-2 py-3 text-center">
-                          <input
-                            type="checkbox"
-                            aria-label="Select all pending youth applications"
-                            checked={allVisiblePendingYouthSelected}
-                            disabled={selectableYouthProfiles.length === 0 || isBulkReviewingYouth}
-                            onChange={(event) => {
-                              const visibleIds = selectableYouthProfiles.map(profile => profile.userId!);
-                              setSelectedYouthIds(previous => {
-                                const next = new Set(previous);
-                                if (event.target.checked) visibleIds.forEach(userId => next.add(userId));
-                                else visibleIds.forEach(userId => next.delete(userId));
-                                return next;
-                              });
-                            }}
-                          />
+                          {selectableYouthProfiles.length > 0 && (
+                            <input
+                              type="checkbox"
+                              aria-label="Select all pending youth applications"
+                              checked={allVisiblePendingYouthSelected}
+                              disabled={isBulkReviewingYouth}
+                              onChange={(event) => {
+                                const visibleIds = selectableYouthProfiles.map(profile => profile.userId!);
+                                setSelectedYouthIds(previous => {
+                                  const next = new Set(previous);
+                                  if (event.target.checked) visibleIds.forEach(userId => next.add(userId));
+                                  else visibleIds.forEach(userId => next.delete(userId));
+                                  return next;
+                                });
+                              }}
+                            />
+                          )}
                         </th>
                         <th className="px-2 py-3 break-words min-w-[140px] md:min-w-0">Youth Profile</th>
                         <th className="px-2 py-3 break-words">Age / Sex</th>
