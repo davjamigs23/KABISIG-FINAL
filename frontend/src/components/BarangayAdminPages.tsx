@@ -4510,7 +4510,7 @@ return (
       )}
 
       {/* UPLOAD DOCUMENT MODAL */}
-      {showUploadDocModal && (
+      {showUploadDocModal && inspectProfile && (
         <div key={`modal-${inspectProfile.userId || inspectProfile.id}-${inspectProfile.name || ''}`} className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl w-full max-w-[95vw] md:max-w-2xl mx-4 my-8 max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 animate-in fade-in zoom-in duration-200 text-left">
             <div className="bg-[#091d64] text-white p-5 border-b-4 border-[#fbbf24] flex items-center justify-between">

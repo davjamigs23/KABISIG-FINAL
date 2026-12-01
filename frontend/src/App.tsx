@@ -293,7 +293,7 @@ function AppContent() {
         setCurrentUser(profile);
         const verificationStatus = profile.resident_profile?.verification_status;
         if (verificationStatus) {
-          setCurrentYouth(previous => previous?.userId === profile.id
+          setCurrentYouth(previous => previous && previous.userId === profile.id
             ? { ...previous, verificationStatus }
             : previous);
         }

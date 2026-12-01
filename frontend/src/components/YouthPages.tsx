@@ -354,10 +354,10 @@ export default function YouthPages({
   const [budgetCache, setBudgetCache] = useState<Record<string, any>>({});
   const [votingResolutionId, setVotingResolutionId] = useState<string | null>(null);
   const [resolutionVoteNotice, setResolutionVoteNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const youthQrPayload = (profile: YouthProfile) => profile.userId
+  const youthQrPayload = (profile: YouthProfile): string => profile.userId
     ? JSON.stringify({ user_id: profile.userId })
     : /^(?:KAB-NAGA-|(?:KK|SK)-\d{4}-)/i.test(profile.qrCode || '')
-      ? profile.qrCode
+      ? profile.qrCode || profile.id
       : profile.id;
   useEffect(() => {
     if (!currentYouth) return;
@@ -2371,7 +2371,7 @@ export default function YouthPages({
                         <span className="text-[10px] font-semibold text-slate-400">{announcement.datePosted}</span>
                       </div>
                       <h4 className="mt-3 text-sm font-black leading-tight text-slate-900">{announcement.title}</h4>
-                      {announcement.imageUrl && <img src={announcement.imageUrl} alt={`Pubmat for ${announcement.title}`} onClick={() => setZoomImage(announcement.imageUrl)} className="mt-3 max-h-80 w-full rounded-lg border border-slate-200 bg-white object-contain cursor-pointer hover:opacity-90 transition-opacity" />}
+                      {announcement.imageUrl && <img src={announcement.imageUrl} alt={`Pubmat for ${announcement.title}`} onClick={() => setZoomImage(announcement.imageUrl || null)} className="mt-3 max-h-80 w-full rounded-lg border border-slate-200 bg-white object-contain cursor-pointer hover:opacity-90 transition-opacity" />}
                       <div className="mt-3 space-y-1.5 text-xs text-slate-600">
                         {announcement.what && <p><strong className="text-slate-800">What:</strong> {announcement.what}</p>}
                         {announcement.where && <p><strong className="text-slate-800">Where:</strong> {announcement.where}</p>}

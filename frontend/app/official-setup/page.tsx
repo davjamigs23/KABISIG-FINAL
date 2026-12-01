@@ -236,9 +236,9 @@ function SetupForm() {
   }, []);
 
   useEffect(() => {
-    const inviteEmail = searchParams.get('invite_email');
-    const tenant = searchParams.get('tenant_id') || searchParams.get('tenant') || searchParams.get('barangay');
-    const roleParam = searchParams.get('official_role');
+    const inviteEmail = searchParams?.get('invite_email');
+    const tenant = searchParams?.get('tenant_id') || searchParams?.get('tenant') || searchParams?.get('barangay');
+    const roleParam = searchParams?.get('official_role');
     if (inviteEmail) setEmail(inviteEmail);
     if (tenant) {
       setTenantId(tenant);
@@ -322,10 +322,10 @@ function SetupForm() {
         password: password,
         confirmPassword: confirmPassword,
         full_name: composedFullName || ('Hon. ' + firstName.trim() + ' ' + lastName.trim()).trim(),
-        first_name: firstName.trim() || null,
-        middle_name: middleName.trim() || null,
-        last_name: lastName.trim() || null,
-        suffix: suffix.trim() || null,
+        first_name: firstName.trim() || undefined,
+        middle_name: middleName.trim() || undefined,
+        last_name: lastName.trim() || undefined,
+        suffix: suffix.trim() || undefined,
         phone: phone.trim(),
         birthdate,
         sex,

@@ -1580,9 +1580,9 @@ export default function OfficialPages({
       title = 'Tax Deductions & BIR Withholding';
       headers = ['Program', 'Supplier', 'Tax Type', 'Gross Invoice', 'Withholding Tax', 'Net Payable'];
       rows = filteredExpenses.map(expense => [
-        expense.programTitle,
-        expense.supplier,
-        expense.taxType,
+        expense.programTitle || '-',
+        expense.supplier || '-',
+        expense.taxType || '-',
         money(expense.amount),
         money(expense.withholdingTax),
         money(expense.netAmount ?? expense.amount),
@@ -1955,7 +1955,7 @@ export default function OfficialPages({
         rawCode: scannedText,
         status: 'WRONG_PROGRAM',
         title: 'Program Ended',
-        message: 'This program ended on ' + _activeProg.endDate + '. No more check-ins allowed.',
+        message: 'This program ended on ' + (_activeProg?.endDate || 'its scheduled end date') + '. No more check-ins allowed.',
         timestamp: formatPhilippineDateTime(new Date(), undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
       });
       setQrMessage('Cannot check in: this program has already ended.');
@@ -3475,7 +3475,7 @@ export default function OfficialPages({
 
                         {(() => {
                           const active = filteredPrograms.filter(p => p.status !== 'Completed');
-                          const conflicts = [];
+                          const conflicts: Array<{ a: string; b: string; reason: string }> = [];
                           for (let i = 0; i < active.length; i++) {
                             for (let j = i + 1; j < active.length; j++) {
                               const a = active[i], b = active[j];
