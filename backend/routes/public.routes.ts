@@ -1,56 +1,20 @@
 import express from 'express';
-import type { Request, Response } from 'express';
-import { z } from 'zod';
+import type { NextFunction, Request, Response } from 'express';
 import { supabaseAdmin } from '../services/supabase.service.js';
 import { resolveAvatarUrl } from '../services/avatar.service.js';
 import { sendSuccess, sendError } from '../utils/response.js';
-import { sendEmail } from '../utils/email.js';
 
 const router = express.Router();
-const requestCopySchema = z.object({
-  requester_name: z.string().trim().min(2).max(100),
-  requester_email: z.string().trim().email().max(254),
-  message: z.string().trim().max(1000).optional().default(''),
-}).strict();
-const requestCopyLimit = 5;
-const requestCopyWindowMs = 15 * 60 * 1000;
-const requestCopyAttempts = new Map<string, { count: number; resetAt: number }>();
+const PUBLIC_PROGRAM_STATUSES = ['active', 'approved', 'upcoming', 'ongoing'] as const;
 
-function consumeRequestCopyLimit(ipAddress: string, now: number): number {
-  for (const [key, bucket] of requestCopyAttempts) {
-    if (bucket.resetAt <= now) requestCopyAttempts.delete(key);
+router.use((req: Request, res: Response, next: NextFunction): void => {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
+    next();
+    return;
   }
-
-  let bucket = requestCopyAttempts.get(ipAddress);
-  if (!bucket) {
-    if (requestCopyAttempts.size >= 1000) {
-      const oldestKey = requestCopyAttempts.keys().next().value;
-      if (oldestKey) requestCopyAttempts.delete(oldestKey);
-    }
-    bucket = { count: 0, resetAt: now + requestCopyWindowMs };
-    requestCopyAttempts.set(ipAddress, bucket);
-  }
-
-  if (bucket.count >= requestCopyLimit) {
-    return Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
-  }
-
-  bucket.count += 1;
-  return 0;
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, character => {
-    switch (character) {
-      case '&': return '&amp;';
-      case '<': return '&lt;';
-      case '>': return '&gt;';
-      case '"': return '&quot;';
-      case "'": return '&#39;';
-      default: return character;
-    }
-  });
-}
+  res.setHeader('Allow', 'GET, HEAD, OPTIONS');
+  sendError(res, 'Method not allowed.', 405);
+});
 
 // GET /api/public/announcements — published only, all barangays
 router.get('/announcements', async (_req: Request, res: Response): Promise<void> => {
@@ -93,6 +57,7 @@ router.get('/expenses', async (_req: Request, res: Response): Promise<void> => {
     const { data, error } = await supabaseAdmin
       .from('expense')
       .select('id, tenant_id, budget_id, program_id, gross_amount, tax_type, tax_rate, tax_amount, net_amount, expense_date, status')
+      .eq('status', 'approved')
       .order('expense_date', { ascending: false })
       .order('id', { ascending: true })
       .range(offset, offset + pageSize - 1);
@@ -133,17 +98,20 @@ router.get('/expenses', async (_req: Request, res: Response): Promise<void> => {
   for (let offset = 0; offset < programIds.length; offset += relatedIdPageSize) {
     const { data: programs, error: programError } = await supabaseAdmin
       .from('program')
-      .select('id, title, aip_reference')
+      .select('id, title, aip_reference, status')
       .in('id', programIds.slice(offset, offset + relatedIdPageSize));
     if (programError) {
       sendError(res, `Failed to load public expense program details: ${programError.message}`, 500);
       return;
     }
-    programs?.forEach((program) => programById.set(program.id, program));
+    programs
+      ?.filter((program) => PUBLIC_PROGRAM_STATUSES.includes(program.status as typeof PUBLIC_PROGRAM_STATUSES[number]))
+      .forEach((program) => programById.set(program.id, program));
   }
 
+  const visibleExpenses = allExpenses.filter((expense) => !expense.program_id || programById.has(expense.program_id));
   const tenantIds = new Set<string>();
-  for (const expense of allExpenses) {
+  for (const expense of visibleExpenses) {
     if (expense.tenant_id) tenantIds.add(expense.tenant_id);
     const budget = expense.budget_id ? budgetById.get(expense.budget_id) : null;
     if (budget?.tenant_id) tenantIds.add(budget.tenant_id);
@@ -166,33 +134,103 @@ router.get('/expenses', async (_req: Request, res: Response): Promise<void> => {
     barangays?.forEach((barangay) => barangayNames.set(barangay.id, barangay.name));
   }
 
-  const publicExpenses = allExpenses.map((expense) => {
+  const publicExpenses = visibleExpenses.map((expense) => {
     const budget = expense.budget_id ? budgetById.get(expense.budget_id) : null;
     const program = expense.program_id ? programById.get(expense.program_id) : null;
     const tenantId = expense.tenant_id || budget?.tenant_id;
     const expenseCategory = budget?.category || 'Uncategorized';
     return {
-      id: expense.id,
-      tenant_id: tenantId || null,
-      budget_id: expense.budget_id,
-      program_id: expense.program_id,
       gross_amount: expense.gross_amount,
       tax_type: expense.tax_type,
       tax_rate: expense.tax_rate,
       tax_amount: expense.tax_amount,
       net_amount: expense.net_amount,
       expense_date: expense.expense_date,
-      status: expense.status,
       category: expenseCategory,
       expense_category: expenseCategory,
+      program_title: program?.title || null,
       aip_reference: program?.aip_reference || null,
       barangay_name: tenantId ? barangayNames.get(tenantId) || null : null,
       payee_name: 'Not disclosed',
-      budget,
-      program: program ? { title: program.title, aip_reference: program.aip_reference } : null,
     };
   });
   sendSuccess(res, publicExpenses, 'Public expenses retrieved.');
+});
+
+// GET /api/public/financial-summary — approved expense totals by public category
+router.get('/financial-summary', async (_req: Request, res: Response): Promise<void> => {
+  const pageSize = 1000;
+  const expenses: Array<{
+    tenant_id: string | null;
+    budget_id: string | null;
+    program_id: string | null;
+    gross_amount: number | string;
+  }> = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabaseAdmin
+      .from('expense')
+      .select('tenant_id, budget_id, program_id, gross_amount')
+      .eq('status', 'approved')
+      .order('id', { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) {
+      sendError(res, `Failed to load public financial summary: ${error.message}`, 500);
+      return;
+    }
+    expenses.push(...(data || []));
+    if (!data || data.length < pageSize) break;
+  }
+
+  const budgetIds = [...new Set(expenses
+    .map((expense) => expense.budget_id)
+    .filter((id): id is string => typeof id === 'string' && id.length > 0))];
+  const budgetById = new Map<string, { tenant_id: string; category: string | null }>();
+  const relatedIdPageSize = 200;
+  for (let offset = 0; offset < budgetIds.length; offset += relatedIdPageSize) {
+    const { data, error } = await supabaseAdmin
+      .from('budget')
+      .select('id, tenant_id, category')
+      .in('id', budgetIds.slice(offset, offset + relatedIdPageSize));
+    if (error) {
+      sendError(res, `Failed to load public financial categories: ${error.message}`, 500);
+      return;
+    }
+    data?.forEach((budget) => budgetById.set(budget.id, budget));
+  }
+
+  const programIds = [...new Set(expenses
+    .map((expense) => expense.program_id)
+    .filter((id): id is string => Boolean(id)))];
+  const publicProgramIds = new Set<string>();
+  for (let offset = 0; offset < programIds.length; offset += relatedIdPageSize) {
+    const { data, error } = await supabaseAdmin
+      .from('program')
+      .select('id, tenant_id, status')
+      .in('id', programIds.slice(offset, offset + relatedIdPageSize));
+    if (error) {
+      sendError(res, `Failed to verify public program status: ${error.message}`, 500);
+      return;
+    }
+    data
+      ?.filter((program) => PUBLIC_PROGRAM_STATUSES.includes(program.status as typeof PUBLIC_PROGRAM_STATUSES[number]))
+      .forEach((program) => publicProgramIds.add(program.id));
+  }
+
+  const categoryTotals = new Map<string, number>();
+  for (const expense of expenses.filter((row) => !row.program_id || publicProgramIds.has(row.program_id))) {
+    const budget = expense.budget_id ? budgetById.get(expense.budget_id) : null;
+    if (budget?.tenant_id && expense.tenant_id && budget.tenant_id !== expense.tenant_id) {
+      sendError(res, 'An expense is linked to a budget from a different Barangay.', 500);
+      return;
+    }
+    const category = budget?.category || 'Uncategorized';
+    categoryTotals.set(category, (categoryTotals.get(category) || 0) + (Number(expense.gross_amount) || 0));
+  }
+
+  const summary = [...categoryTotals.entries()]
+    .map(([category, total_amount]) => ({ category, total_amount }))
+    .sort((a, b) => a.category.localeCompare(b.category));
+  sendSuccess(res, summary, 'Public financial summary retrieved.');
 });
 
 // GET /api/public/demographics — anonymized aggregate only, no PII
@@ -313,8 +351,8 @@ router.get('/demographics', async (_req: Request, res: Response): Promise<void> 
 router.get('/programs', async (_req: Request, res: Response): Promise<void> => {
   const { data, error } = await supabaseAdmin
     .from('program')
-    .select('id, tenant_id, title, description, category, location, start_date, end_date, total_slots, budget_allocation, aip_reference, image_url, status, barangay(name)')
-    .in('status', ['active', 'approved', 'upcoming', 'ongoing'])
+    .select('title, description, category, location, start_date, end_date, total_slots, budget_allocation, aip_reference, image_url, status, barangay(name)')
+    .in('status', [...PUBLIC_PROGRAM_STATUSES])
     .order('created_at', { ascending: false })
     .limit(10);
 
@@ -330,7 +368,21 @@ router.get('/programs', async (_req: Request, res: Response): Promise<void> => {
     const resolvedImageUrl = storagePath
       ? supabaseAdmin.storage.from('program-pubmats').getPublicUrl(storagePath).data.publicUrl || ''
       : imageUrl;
-    return { ...program, image_url: resolvedImageUrl };
+    const barangay = Array.isArray(program.barangay) ? program.barangay[0] : program.barangay;
+    return {
+      title: program.title,
+      description: program.description,
+      category: program.category,
+      location: program.location,
+      start_date: program.start_date,
+      end_date: program.end_date,
+      total_slots: program.total_slots,
+      budget_allocation: program.budget_allocation,
+      aip_reference: program.aip_reference,
+      image_url: resolvedImageUrl,
+      status: program.status,
+      barangay_name: barangay?.name || '',
+    };
   });
   res.set('Cache-Control', 's-maxage=3600, stale-while-revalidate=60');
   sendSuccess(res, programs, 'Public programs retrieved.');
@@ -350,7 +402,7 @@ router.get('/officials', async (_req: Request, res: Response): Promise<void> => 
 
   const { data: officials, error } = await supabaseAdmin
     .from('users')
-    .select('id, tenant_id, full_name, first_name, middle_name, last_name, suffix, role_id, status, avatar_url, official_role, setup_completed, barangay(name)')
+    .select('id, tenant_id, full_name, role_id, avatar_url, official_role, setup_completed, barangay(name)')
     .in('role_id', [2, 3])
     .eq('status', 'active')
     .eq('setup_completed', true)
@@ -365,35 +417,11 @@ router.get('/officials', async (_req: Request, res: Response): Promise<void> => 
   }
 
   const displayedOfficials = officials || [];
-  const officialUserIds = displayedOfficials.map((official) => official.id);
-  const profileSexByUserId = new Map<string, string | null>();
-  if (officialUserIds.length > 0) {
-    const { data: profiles, error: profilesError } = await supabaseAdmin
-      .from('resident_profile')
-      .select('user_id, sex')
-      .in('user_id', officialUserIds);
-    if (profilesError) {
-      sendError(res, `Failed to load public official profile details: ${profilesError.message}`, 500);
-      return;
-    }
-    profiles?.forEach((profile) => profileSexByUserId.set(profile.user_id, profile.sex));
-  }
-
   const groupedOfficials = new Map<string, {
     barangay_name: string;
     officials: Array<{
-      id: string;
       full_name: string;
-      first_name: string | null;
-      middle_name: string | null;
-      last_name: string | null;
-      suffix: string | null;
-      role_id: number;
-      status: string;
       official_role: string;
-      position: string;
-      sex: string | null;
-      gender_title: string;
       avatar_url: string | null;
     }>;
   }>();
@@ -411,26 +439,10 @@ router.get('/officials', async (_req: Request, res: Response): Promise<void> => 
       || (Number(official.role_id) === 3 ? 'SK Kagawad' : 'SK Chairperson')
     );
     return {
-      id: official.id,
       tenant_id: official.tenant_id,
       barangay_name: joinedBarangay?.name || '',
       full_name: official.full_name || '',
-      first_name: official.first_name,
-      middle_name: official.middle_name,
-      last_name: official.last_name,
-      suffix: official.suffix,
-      role_id: Number(official.role_id),
-      status: official.status,
       official_role: officialRole,
-      position: officialRole,
-      sex: profileSexByUserId.get(official.id) || null,
-      gender_title: profileSexByUserId.get(official.id) === 'Male'
-        ? 'Mr.'
-        : profileSexByUserId.get(official.id) === 'Female'
-          ? 'Ms.'
-          : profileSexByUserId.get(official.id) === 'Other'
-            ? 'Mr./Ms.'
-            : '',
       avatar_url: await resolveAvatarUrl(official.avatar_url),
     };
   }));
@@ -444,18 +456,8 @@ router.get('/officials', async (_req: Request, res: Response): Promise<void> => 
       group.barangay_name = official.barangay_name;
     }
     group.officials.push({
-      id: official.id,
       full_name: official.full_name || '',
-      first_name: official.first_name,
-      middle_name: official.middle_name,
-      last_name: official.last_name,
-      suffix: official.suffix,
-      role_id: Number(official.role_id),
-      status: official.status,
       official_role: official.official_role,
-      position: official.position,
-      sex: official.sex,
-      gender_title: official.gender_title,
       avatar_url: official.avatar_url,
     });
   });
@@ -464,31 +466,53 @@ router.get('/officials', async (_req: Request, res: Response): Promise<void> => 
   sendSuccess(res, Array.from(groupedOfficials.values()), 'Public officials roster retrieved.');
 });
 
-// GET /api/public/programs/:id/budget - itemized budget breakdown
-router.get('/programs/:id/budget', async (req: Request, res: Response): Promise<void> => {
-  const programId = String(req.params.id || '');
-  if (!programId) {
-    sendError(res, 'Program ID is required.', 400);
+// GET /api/public/programs/budget - itemized public budget breakdown
+router.get('/programs/budget', async (req: Request, res: Response): Promise<void> => {
+  const title = typeof req.query.title === 'string' ? req.query.title.trim() : '';
+  const startDate = typeof req.query.start_date === 'string' ? req.query.start_date.trim() : '';
+  const endDate = typeof req.query.end_date === 'string' ? req.query.end_date.trim() : '';
+  const barangayName = typeof req.query.barangay_name === 'string' ? req.query.barangay_name.trim() : '';
+  if (!title || !startDate || !endDate || !barangayName) {
+    sendError(res, 'Program title, start date, end date, and Barangay name are required.', 400);
     return;
   }
 
-  const { data: program, error: pErr } = await supabaseAdmin
+  const { data: candidates, error: pErr } = await supabaseAdmin
     .from('program')
     .select('id, title, tenant_id, budget_allocation, start_date, end_date, status, barangay(name)')
-    .eq('id', programId)
-    .single();
+    .eq('title', title)
+    .eq('start_date', startDate)
+    .eq('end_date', endDate)
+    .in('status', [...PUBLIC_PROGRAM_STATUSES]);
 
-  if (pErr || !program) {
+  if (pErr) {
+    sendError(res, `Failed to load public program budget: ${pErr.message}`, 500);
+    return;
+  }
+  const matchingPrograms = (candidates || []).filter((candidate: any) => {
+    const barangay = Array.isArray(candidate.barangay) ? candidate.barangay[0] : candidate.barangay;
+    return String(barangay?.name || '').toLowerCase() === barangayName.toLowerCase();
+  });
+  if (matchingPrograms.length === 0) {
+    sendError(res, 'Program not found.', 404);
+    return;
+  }
+  if (matchingPrograms.length > 1) {
+    sendError(res, 'The public program reference is ambiguous.', 409);
+    return;
+  }
+  const program = matchingPrograms[0];
+  if (!program) {
     sendError(res, 'Program not found.', 404);
     return;
   }
 
   const { data: expenses, error: eErr } = await supabaseAdmin
     .from('expense')
-    .select('id, gross_amount, status, expense_date, budget:budget_id(category)')
-    .eq('program_id', programId)
+    .select('title, gross_amount, status, expense_date, budget:budget_id(category)')
+    .eq('program_id', program.id)
     .eq('tenant_id', program.tenant_id)
-    .in('status', ['approved', 'pending'])
+    .eq('status', 'approved')
     .order('expense_date', { ascending: true });
 
   if (eErr) {
@@ -508,7 +532,6 @@ router.get('/programs/:id/budget', async (req: Request, res: Response): Promise<
     res,
     {
       program: {
-        id: program.id,
         title: program.title,
         barangay: (program as any).barangay?.name || null,
         start_date: program.start_date,
@@ -524,7 +547,7 @@ router.get('/programs/:id/budget', async (req: Request, res: Response): Promise<
       expenses: (expenses || []).map((expense: any) => {
         const expenseBudget = Array.isArray(expense.budget) ? expense.budget[0] : expense.budget;
         return {
-          id: expense.id,
+          title: expense.title,
           category: expenseBudget?.category || 'Program expense',
           gross_amount: expense.gross_amount,
           status: expense.status,
@@ -541,8 +564,8 @@ router.get('/programs/:id/budget', async (req: Request, res: Response): Promise<
 router.get('/documents', async (_req: Request, res: Response): Promise<void> => {
   const { data, error } = await supabaseAdmin
     .from('documents')
-    .select('id, title, document_type, tenant_id, created_at, status')
-    .in('status', ['approved', 'published'])
+    .select('tenant_id, title, document_type, file_url, created_at, status')
+    .eq('status', 'approved')
     .order('created_at', { ascending: false });
 
   if (error) {
@@ -550,100 +573,50 @@ router.get('/documents', async (_req: Request, res: Response): Promise<void> => 
     return;
   }
 
-  const publicDocuments = (data || []).map(document => ({
-    id: document.id,
-    title: document.title,
-    document_type: document.document_type,
-    category: document.document_type,
-    barangayId: document.tenant_id,
-    uploadedDate: document.created_at?.split('T')[0],
-    created_at: document.created_at,
-    status: document.status,
+  const documents = data || [];
+  const tenantIds = [...new Set(documents.map((document) => document.tenant_id))];
+  const barangayNames = new Map<string, string>();
+  if (tenantIds.length > 0) {
+    const { data: barangays, error: barangayError } = await supabaseAdmin
+      .from('barangay')
+      .select('id, name')
+      .in('id', tenantIds);
+    if (barangayError) {
+      sendError(res, `Failed to load Barangay names for public documents: ${barangayError.message}`, 500);
+      return;
+    }
+    barangays?.forEach((barangay) => barangayNames.set(barangay.id, barangay.name));
+  }
+
+  const signedResults = await Promise.all(documents.map(async (document) => {
+    const { data: signedDocument, error: signingError } = await supabaseAdmin
+      .storage
+      .from('documents')
+      .createSignedUrl(document.file_url, 60 * 60);
+    if (signingError || !signedDocument?.signedUrl) {
+      return { error: signingError?.message || 'A signed document URL was not returned.' };
+    }
+    return {
+      data: {
+        title: document.title,
+        document_type: document.document_type,
+        barangay_name: barangayNames.get(document.tenant_id) || 'Naga City',
+        uploadedDate: document.created_at?.split('T')[0],
+        created_at: document.created_at,
+        status: document.status,
+        file_url: signedDocument.signedUrl,
+      },
+    };
   }));
+  const signingFailure = signedResults.find((result) => 'error' in result);
+  if (signingFailure && 'error' in signingFailure) {
+    sendError(res, `Failed to create a public document URL: ${signingFailure.error}`, 502);
+    return;
+  }
+  const publicDocuments = signedResults.flatMap((result) => 'data' in result ? [result.data] : []);
 
   res.set('Cache-Control', 's-maxage=3600, stale-while-revalidate=60');
   sendSuccess(res, publicDocuments, 'Public FPD documents retrieved.');
-});
-
-// POST /api/public/documents/:id/request-copy — send a public copy request privately
-router.post('/documents/:id/request-copy', async (req: Request, res: Response): Promise<void> => {
-  const retryAfterSeconds = consumeRequestCopyLimit(req.ip || 'unknown', Date.now());
-  if (retryAfterSeconds > 0) {
-    res.setHeader('Retry-After', String(retryAfterSeconds));
-    sendError(res, 'Too many document copy requests. Please try again later.', 429);
-    return;
-  }
-
-  const documentId = z.string().uuid().safeParse(req.params.id);
-  if (!documentId.success) {
-    sendError(res, 'A valid document ID is required.', 400);
-    return;
-  }
-
-  const request = requestCopySchema.safeParse(req.body);
-  if (!request.success) {
-    sendError(res, 'Please provide a valid name, email, and message.', 400, request.error.flatten());
-    return;
-  }
-
-  const { data: document, error: documentError } = await supabaseAdmin
-    .from('documents')
-    .select('id, title, tenant_id')
-    .eq('id', documentId.data)
-    .eq('status', 'approved')
-    .maybeSingle();
-
-  if (documentError) {
-    sendError(res, `Failed to load the requested document: ${documentError.message}`, 500);
-    return;
-  }
-  if (!document) {
-    sendError(res, 'The requested document is not available.', 404);
-    return;
-  }
-
-  const { data: chairperson, error: chairpersonError } = await supabaseAdmin
-    .from('users')
-    .select('email')
-    .eq('tenant_id', document.tenant_id)
-    .eq('role_id', 2)
-    .eq('status', 'active')
-    .limit(1)
-    .maybeSingle();
-
-  if (chairpersonError) {
-    sendError(res, `Failed to resolve the assigned Chairperson: ${chairpersonError.message}`, 500);
-    return;
-  }
-  if (!chairperson?.email) {
-    sendError(res, 'A Chairperson is not currently assigned to this barangay.', 409);
-    return;
-  }
-
-  const title = String(document.title || 'Untitled document');
-  const safeSubjectTitle = title.replace(/[\r\n]/g, ' ');
-  const { requester_name: requesterName, requester_email: requesterEmail, message } = request.data;
-  const html = [
-    '<h2>Public document copy request</h2>',
-    `<p><strong>Document:</strong> ${escapeHtml(title)}</p>`,
-    `<p><strong>Requested by:</strong> ${escapeHtml(requesterName)}</p>`,
-    `<p><strong>Contact email:</strong> ${escapeHtml(requesterEmail)}</p>`,
-    `<p><strong>Message:</strong><br>${escapeHtml(message || 'No additional message.').replace(/\n/g, '<br>')}</p>`,
-  ].join('');
-
-  try {
-    await sendEmail(chairperson.email, `Request for Copy: ${safeSubjectTitle}`, html);
-  } catch (error) {
-    console.error('[PUBLIC DOCUMENT COPY REQUEST] Email delivery failed:', error);
-    sendError(res, 'The request could not be sent right now. Please try again later.', 502);
-    return;
-  }
-
-  sendSuccess(
-    res,
-    { document_id: document.id },
-    'Your request was sent to the assigned SK Chairperson.'
-  );
 });
 
 // GET /api/public/polls — public resolution and civic poll summaries

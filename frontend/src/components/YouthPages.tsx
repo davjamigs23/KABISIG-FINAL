@@ -820,16 +820,36 @@ export default function YouthPages({
       setLoadingParticipants(false);
     }
   };
-  // P13: Fetch + toggle program budget breakdown
-  const toggleBudget = async (progId: string) => {
-    if (expandedBudget === progId) { setExpandedBudget(null); return; }
-    setExpandedBudget(progId);
-    if (budgetCache[progId]) return;
+  const toggleBudget = async (program: Program) => {
+    const programKey = program.id;
+    if (expandedBudget === programKey) { setExpandedBudget(null); return; }
+    setExpandedBudget(programKey);
+    if (budgetCache[programKey]) return;
+    const barangayName = tenants?.find(tenant => tenant.id === program.barangayId)?.name
+      || (currentTenant && currentTenant.id === program.barangayId ? currentTenant.name : '');
+    if (!program.publicStartDate || !program.publicEndDate || !barangayName) {
+      setPopupMsg({
+        title: 'Budget Details Unavailable',
+        text: 'The public reference details for this program are incomplete.',
+        type: 'error',
+      });
+      return;
+    }
     try {
-      const data = await kabisigApi.getPublicProgramBudget(progId);
-      if (data) setBudgetCache(prev => ({ ...prev, [progId]: data }));
-    } catch (e) {
-        setIsLoadingStatus(false); /* no-op */ }
+      const data = await kabisigApi.getPublicProgramBudget({
+        title: program.title,
+        start_date: program.publicStartDate,
+        end_date: program.publicEndDate,
+        barangay_name: barangayName,
+      });
+      if (data) setBudgetCache(prev => ({ ...prev, [programKey]: data }));
+    } catch (error) {
+      setPopupMsg({
+        title: 'Budget Details Unavailable',
+        text: error instanceof Error ? error.message : 'Public budget details could not be loaded.',
+        type: 'error',
+      });
+    }
   };
   const handleFeedbackFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -2032,7 +2052,7 @@ export default function YouthPages({
                           </div>
                           <button
                             type="button"
-                            onClick={() => toggleBudget(p.id)}
+                            onClick={() => toggleBudget(p)}
                             className="w-full mt-3 text-[11px] font-bold text-[#091d64] bg-white hover:bg-slate-100 border border-slate-200 rounded-lg py-2 transition-colors cursor-pointer"
                           >
                             {expandedBudget === p.id ? "Hide Budget Breakdown" : "View Budget Breakdown"}
@@ -2048,12 +2068,12 @@ export default function YouthPages({
                             <div className="mt-3 bg-slate-50 rounded-lg border border-slate-200 p-3 space-y-2 text-[10px]">
                               <table className="w-full">
                                 <tbody>
-                                  {budgetCache[p.id].expenses.map((e: any) => (
-                                    <tr key={e.id} className="border-b border-slate-100 last:border-0">
+                                  {budgetCache[p.id].expenses.map((e: any, expenseIndex: number) => (
+                                    <tr key={`${e.title}-${e.expense_date}-${expenseIndex}`} className="border-b border-slate-100 last:border-0">
                                       <td className="py-1 text-slate-700 font-medium">{e.title}</td>
                                       <td className="py-1 text-right font-mono text-slate-800">{'\u20B1'}{Number(e.gross_amount).toLocaleString()}</td>
                                       <td className="py-1 pl-2 text-right text-[9px] uppercase font-bold">
-                                        <span className={e.status === "approved" ? "text-slate-900" : "text-slate-900"}>{e.status}</span>
+                                        <span className="text-slate-900">Approved</span>
                                       </td>
                                     </tr>
                                   ))}

@@ -108,21 +108,42 @@ router.get('/', optionalAuthenticateUser, async (req: Request, res: Response): P
   const user = (req as AuthRequest).user;
   const { category, status, tenant_id } = req.query;
 
+  if (!user) {
+    let publicQuery = supabaseAdmin
+      .from('program')
+      .select('title, description, category, location, start_date, end_date, total_slots, budget_allocation, aip_reference, image_url, status, barangay(name)')
+      .in('status', ['upcoming', 'ongoing', 'completed']);
+    if (tenant_id && typeof tenant_id === 'string') {
+      publicQuery = publicQuery.eq('tenant_id', tenant_id);
+    }
+    if (category && typeof category === 'string') {
+      publicQuery = publicQuery.eq('category', category);
+    }
+    if (status && typeof status === 'string') {
+      publicQuery = publicQuery.eq('status', status);
+    }
+
+    const { data, error } = await publicQuery.order('start_date', { ascending: true });
+    if (error) {
+      sendError(res, `Failed to retrieve public programs: ${error.message}`, 500);
+      return;
+    }
+    sendSuccess(res, data, 'Public programs retrieved successfully.');
+    return;
+  }
+
   let query = supabaseAdmin
     .from('program')
     .select('*, barangay(name), program_registrations(count)', { count: 'exact' });
   query = query.neq('program_registrations.status', 'cancelled');
 
-  if (user && user.role !== 'SUPER_ADMIN') {
+  if (user.role !== 'SUPER_ADMIN') {
     if (!user.tenant_id) {
       sendError(res, 'User has no assigned Barangay tenant.', 403);
       return;
     }
     query = query.eq('tenant_id', user.tenant_id);
   } else {
-    if (!user) {
-      query = query.in('status', ['upcoming', 'ongoing', 'completed']);
-    }
     if (tenant_id && typeof tenant_id === 'string') {
       query = query.eq('tenant_id', tenant_id);
     }

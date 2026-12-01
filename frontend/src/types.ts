@@ -125,6 +125,9 @@ export interface Program {
   status: 'Draft' | 'Published' | 'Upcoming' | 'Ongoing' | 'Completed';
   registeredCount: number;
   barangayId?: string;
+  barangayName?: string;
+  publicStartDate?: string;
+  publicEndDate?: string;
 }
 
 export interface Registration {

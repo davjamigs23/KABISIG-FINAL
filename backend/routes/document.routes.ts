@@ -228,54 +228,100 @@ router.get('/', optionalAuthenticateUser, async (req: Request, res: Response): P
   const user = (req as AuthRequest).user;
   const { status, document_type, tenant_id } = req.query;
   const canReadInternalDocuments = Boolean(user && INTERNAL_DOCUMENT_ROLES.has(user.role));
+  const isPublicRequest = !user;
 
   if (user && user.status !== 'active') {
     sendError(res, 'Your account must be active to access documents.', 403);
     return;
   }
 
-  let query = supabaseAdmin
-    .from('documents')
-    .select(canReadInternalDocuments
-      ? '*, submitter:users!submitted_by(full_name, email), reviewer:users!reviewed_by(full_name)'
-      : '*, submitter:users!submitted_by(full_name), reviewer:users!reviewed_by(full_name)');
-
-  if (user && user.role !== 'SUPER_ADMIN') {
-    if (!user.tenant_id) {
-      sendError(res, 'User has no assigned Barangay tenant.', 403);
+  let documents: any[] = [];
+  if (isPublicRequest) {
+    let publicQuery = supabaseAdmin
+      .from('documents')
+      .select('tenant_id, title, document_type, file_url, created_at, status')
+      .eq('status', 'approved');
+    if (tenant_id && typeof tenant_id === 'string') {
+      publicQuery = publicQuery.eq('tenant_id', tenant_id);
+    }
+    if (document_type && typeof document_type === 'string') {
+      publicQuery = publicQuery.eq('document_type', document_type);
+    }
+    const { data, error } = await publicQuery.order('created_at', { ascending: false });
+    if (error) {
+      sendError(res, `Failed to retrieve public documents: ${error.message}`, 500);
       return;
     }
-    query = query.eq('tenant_id', user.tenant_id);
-  } else if (user?.role === 'SUPER_ADMIN' && tenant_id && typeof tenant_id === 'string') {
-    query = query.eq('tenant_id', tenant_id);
-  } else if (!user) {
-    query = query.eq('status', 'approved');
-  }
+    documents = data || [];
+  } else {
+    let query = supabaseAdmin
+      .from('documents')
+      .select(canReadInternalDocuments
+        ? '*, submitter:users!submitted_by(full_name, email), reviewer:users!reviewed_by(full_name)'
+        : '*, submitter:users!submitted_by(full_name), reviewer:users!reviewed_by(full_name)');
 
-  if (user && !canReadInternalDocuments) {
-    query = query.eq('status', 'approved');
-  }
+    if (user && user.role !== 'SUPER_ADMIN') {
+      if (!user.tenant_id) {
+        sendError(res, 'User has no assigned Barangay tenant.', 403);
+        return;
+      }
+      query = query.eq('tenant_id', user.tenant_id);
+    } else if (user?.role === 'SUPER_ADMIN' && tenant_id && typeof tenant_id === 'string') {
+      query = query.eq('tenant_id', tenant_id);
+    }
 
-  if (canReadInternalDocuments && status && typeof status === 'string') {
-    query = query.eq('status', status);
-  }
+    if (user && !canReadInternalDocuments) {
+      query = query.eq('status', 'approved');
+    }
 
-  if (document_type && typeof document_type === 'string') {
-    query = query.eq('document_type', document_type);
-  }
+    if (canReadInternalDocuments && status && typeof status === 'string') {
+      query = query.eq('status', status);
+    }
 
-  const { data: documents, error } = await query.order('created_at', { ascending: false });
+    if (document_type && typeof document_type === 'string') {
+      query = query.eq('document_type', document_type);
+    }
 
-  if (error) {
-    sendError(res, `Failed to retrieve documents: ${error.message}`, 500);
-    return;
+    const { data, error } = await query.order('created_at', { ascending: false });
+    if (error) {
+      sendError(res, `Failed to retrieve documents: ${error.message}`, 500);
+      return;
+    }
+    documents = data || [];
   }
 
   try {
-    const documentsWithSignedUrls = await Promise.all((documents || []).map(withSignedDocumentUrl));
+    const publicBarangayNames = new Map<string, string>();
+    if (isPublicRequest) {
+      const tenantIds = [...new Set(documents.map((document: any) => document.tenant_id))];
+      if (tenantIds.length > 0) {
+        const { data: barangays, error: barangayError } = await supabaseAdmin
+          .from('barangay')
+          .select('id, name')
+          .in('id', tenantIds);
+        if (barangayError) {
+          sendError(res, `Failed to load Barangay names for public documents: ${barangayError.message}`, 500);
+          return;
+        }
+        barangays?.forEach((barangay) => publicBarangayNames.set(barangay.id, barangay.name));
+      }
+    }
+
+    const documentsWithSignedUrls = await Promise.all(documents.map(withSignedDocumentUrl));
     const publicSafeDocuments = canReadInternalDocuments
       ? documentsWithSignedUrls
-      : documentsWithSignedUrls.map((doc: any) => ({
+      : isPublicRequest
+        ? documentsWithSignedUrls.map((doc: any) => {
+            return {
+              title: doc.title,
+              document_type: doc.document_type,
+              barangay_name: publicBarangayNames.get(doc.tenant_id) || 'Naga City',
+              created_at: doc.created_at,
+              status: doc.status,
+              file_url: doc.file_url,
+            };
+          })
+        : documentsWithSignedUrls.map((doc: any) => ({
           ...doc,
           submitter: doc.submitter ? { full_name: doc.submitter.full_name } : doc.submitter,
         }));

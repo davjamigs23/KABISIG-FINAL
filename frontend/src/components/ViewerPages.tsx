@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { formatPhilippineDate, getPhilippineDateString } from '../lib/dateUtils';
 import { 
@@ -16,7 +16,6 @@ import {
   Bell, 
   MapPin, 
   DollarSign, 
-  LogOut,
   Menu,
   UserPlus,
   Home,
@@ -55,46 +54,52 @@ import {
   ResolutionRecord, 
   ExpenseRecord, 
   AnnouncementRecord,
-  DocumentRecord,
-  YouthProfile
+  DocumentRecord
 } from '../types';
 import { KabisigLogo } from './PublicPages';
 import { kabisigApi, type PublicOfficialRosterEntry, type PublicOfficialsGroup } from '../lib/api';
-import { formatOfficialName } from '../lib/officialFormatting';
 import PopupDialog, { PopupMessage } from './PopupDialog';
 import { useRealtimeData } from '../hooks/useRealtimeData';
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? '').replace(/[&<>"']/g, character => {
+    switch (character) {
+      case '&': return '&amp;';
+      case '<': return '&lt;';
+      case '>': return '&gt;';
+      case '"': return '&quot;';
+      case "'": return '&#39;';
+      default: return character;
+    }
+  });
+}
 
 interface ViewerPagesProps {
   tenants: BarangayTenant[];
   programs: Program[];
-  youthProfiles?: YouthProfile[];
   documents?: DocumentRecord[];
   resolutions: ResolutionRecord[] | undefined;
   expenses: ExpenseRecord[] | undefined;
   announcements: AnnouncementRecord[] | undefined;
-  onLogout: () => void;
   onNavigateSignUp?: () => void;
 }
 
 function getOfficialHierarchyRank(official: PublicOfficialRosterEntry): number {
-  const roleId = Number(official.role_id);
-  if (roleId === 2) return 0;
-  const position = String(official.position || official.official_role || '').toLowerCase();
-  if (roleId === 3 && position.includes('kagawad')) return 1;
-  if (roleId === 3 && position.includes('secretary')) return 2;
-  if (roleId === 3 && position.includes('treasurer')) return 3;
+  const role = String(official.official_role || '').toLowerCase();
+  if (role.includes('chairperson')) return 0;
+  if (role.includes('kagawad')) return 1;
+  if (role.includes('secretary')) return 2;
+  if (role.includes('treasurer')) return 3;
   return 4;
 }
 
 export default function ViewerPages({
   tenants,
   programs,
-  youthProfiles = [],
   documents: initialDocuments = [],
   resolutions = [],
   expenses: initialExpenses = [],
   announcements = [],
-  onLogout,
   onNavigateSignUp
 }: ViewerPagesProps) {
   const [activeMenu, setActiveMenu] = useState<'home' | 'transparency' | 'announcements'>('home');
@@ -104,6 +109,11 @@ export default function ViewerPages({
     initialData: initialExpenses.length > 0 ? initialExpenses : undefined,
     enabled: true,
     refetchOnMount: 'always',
+  });
+  const publicFinancialSummaryQuery = useQuery({
+    queryKey: ['public-financial-summary'],
+    queryFn: () => kabisigApi.getPublicFinancialSummary(),
+    enabled: activeMenu === 'transparency',
   });
   const publicDocumentsQuery = useQuery({
     queryKey: ['public-documents'],
@@ -152,38 +162,12 @@ export default function ViewerPages({
   const [expandedOfficialBarangay, setExpandedOfficialBarangay] = useState<string | null>(null);
   const [directorySearch, setDirectorySearch] = useState('');
   const normalizedDirectorySearch = directorySearch.trim().toLowerCase();
-  const synchronizedPublicOfficials = [...(publicOfficials || [])]
-    .sort((a, b) => a.barangay_name.localeCompare(b.barangay_name))
-    .map((group) => {
-    const barangay = tenants.find((tenant) => tenant.name.toLowerCase() === group.barangay_name.toLowerCase());
-    if (!barangay) return group;
-
-    const chairperson = barangay.chairpersonUser;
-    const otherOfficials = group.officials.filter((official) => Number(official.role_id) !== 2);
-    if (!chairperson || chairperson.status?.trim().toLowerCase() !== 'active') {
-      return { ...group, officials: otherOfficials };
-    }
-    const chairpersonName = String(chairperson.full_name || '').trim();
-    if (!chairpersonName) return group;
-
-    const existingChairperson = group.officials.find((official) => Number(official.role_id) === 2);
-    const synchronizedChairperson: PublicOfficialRosterEntry = {
-      id: chairperson.id || existingChairperson?.id || `chairperson-${barangay.id}`,
-      full_name: chairpersonName,
-      role_id: 2,
-      status: 'active',
-      official_role: 'SK Chairperson',
-      position: 'SK Chairperson',
-      sex: chairperson.sex || existingChairperson?.sex || null,
-      gender_title: existingChairperson?.gender_title || '',
-      avatar_url: existingChairperson?.avatar_url || null,
-    };
-    return { ...group, officials: [synchronizedChairperson, ...otherOfficials] };
-  });
-  const filteredPublicOfficials = synchronizedPublicOfficials.flatMap((group) => {
+  const sortedPublicOfficials = [...(publicOfficials || [])]
+    .sort((a, b) => a.barangay_name.localeCompare(b.barangay_name));
+  const filteredPublicOfficials = sortedPublicOfficials.flatMap((group) => {
     const barangayMatches = group.barangay_name.toLowerCase().includes(normalizedDirectorySearch);
     const matchingOfficials = group.officials.filter((official) =>
-      [official.full_name, official.official_role, official.position]
+      [official.full_name, official.official_role]
         .some((value) => String(value || '').toLowerCase().includes(normalizedDirectorySearch))
     );
     if (normalizedDirectorySearch && !barangayMatches && matchingOfficials.length === 0) return [];
@@ -193,7 +177,7 @@ export default function ViewerPages({
     }];
   });
 
-  // P13: Program budget transparency state
+  // Public budget breakdowns are keyed by visible program details, not database IDs.
   const [expandedBudget, setExpandedBudget] = useState<string | null>(null);
   const [budgetCache, setBudgetCache] = useState<Record<string, any>>({});
 
@@ -226,15 +210,29 @@ export default function ViewerPages({
     return () => { isMounted = false; };
   }, [activeMenu, transparencySubTab, publicOfficials]);
 
-  // P13: Fetch + toggle program budget breakdown
-  const toggleBudget = async (progId: string) => {
-    if (expandedBudget === progId) { setExpandedBudget(null); return; }
-    setExpandedBudget(progId);
-    if (budgetCache[progId]) return;
+  const getPublicProgramKey = (program: Program) =>
+    `${program.barangayName || ''}|${program.title}|${program.publicStartDate || program.startDate}|${program.publicEndDate || program.endDate}`;
+
+  const toggleBudget = async (program: Program) => {
+    const programKey = getPublicProgramKey(program);
+    if (expandedBudget === programKey) { setExpandedBudget(null); return; }
+    setExpandedBudget(programKey);
+    if (budgetCache[programKey]) return;
     try {
-      const data = await kabisigApi.getPublicProgramBudget(progId);
-      if (data) setBudgetCache(prev => ({ ...prev, [progId]: data }));
-    } catch (e) { /* no-op */ }
+      const data = await kabisigApi.getPublicProgramBudget({
+        title: program.title,
+        start_date: program.publicStartDate || program.startDate,
+        end_date: program.publicEndDate || program.endDate,
+        barangay_name: program.barangayName || '',
+      });
+      if (data) setBudgetCache(prev => ({ ...prev, [programKey]: data }));
+    } catch (error) {
+      setPopupMsg({
+        title: 'Budget Details Unavailable',
+        message: error instanceof Error ? error.message : 'Public budget details could not be loaded.',
+        type: 'error',
+      });
+    }
   };
 
   // Search & Filter state
@@ -250,12 +248,13 @@ export default function ViewerPages({
       setPopupMsg({ title: 'Pop-up Blocked', message: 'Please allow popups for this website to export the PDF report.', type: 'error' });
       return;
     }
-    const targetBgy = selectedBarangayId === 'All' ? 'City-Wide Naga Federation' : tenants.find(t => t.id === selectedBarangayId)?.name || 'Barangay';
+    const targetBgy = selectedBarangayId === 'All' ? 'City-Wide Naga Federation' : selectedBarangayId;
+    const safeTargetBgy = escapeHtml(targetBgy);
     const htmlContent = `
       <!DOCTYPE html>
       <html>
       <head>
-        <title>Public Financial Audit Report - ${targetBgy}</title>
+        <title>Public Financial Audit Report - ${safeTargetBgy}</title>
         <style>
           @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&display=swap');
           body { font-family: 'Poppins', ui-sans-serif, system-ui, sans-serif; color: #1e293b; margin: 0; padding: 40px; background: #ffffff; }
@@ -280,14 +279,13 @@ export default function ViewerPages({
         <div class="header">
           <h1>Republic of the Philippines &bull; City of Naga</h1>
           <h2>Sangguniang Kabataan Federation Public Disclosure</h2>
-          <p>Official Public Financial & Expenditure Audit Report &bull; ${targetBgy} &bull; Date: ${formatPhilippineDate(new Date())}</p>
+          <p>Official Public Financial & Expenditure Audit Report &bull; ${safeTargetBgy} &bull; Date: ${formatPhilippineDate(new Date())}</p>
         </div>
 
         <div class="section-title">I. Audited Disbursement Vouchers & Statutory Tax Ledger</div>
         <table>
           <thead>
             <tr>
-              <th>Voucher #</th>
               <th>Barangay</th>
               <th>Payee / Purpose</th>
               <th>AIP Reference</th>
@@ -297,26 +295,21 @@ export default function ViewerPages({
             </tr>
           </thead>
           <tbody>
-            ${expenses.slice(0, 10).map((e: any) => {
-              const rawBarangayName = String(e.barangay_name || tenants.find(t => t.id === (e.tenant_id || e.barangayId))?.name || '').trim();
+            ${filteredExpenses.slice(0, 10).map((e: any) => {
+              const rawBarangayName = String(e.barangay_name || '').trim();
               const barangayLabel = rawBarangayName
                 ? (/^barangay(?:\s|$)/i.test(rawBarangayName) ? rawBarangayName : `Barangay ${rawBarangayName}`)
                 : 'N/A';
-              const voucherNumber = e.voucher_number || e.id || e.voucherNumber || 'N/A';
-              const aipReference = e.aip_reference || e.program?.aip_reference || e.aipCode || 'N/A';
-              const verificationStatus = String(e.status || 'Unknown')
-                .replace(/_/g, ' ')
-                .replace(/\b\w/g, character => character.toUpperCase());
-              const payee = e.payee_name || e.payee || e.supplier || e.title || e.description || 'N/A';
+              const aipReference = e.aip_reference || 'N/A';
+              const payee = e.payee_name || 'Not disclosed';
               return `
                 <tr>
-                  <td><strong>${voucherNumber}</strong></td>
-                  <td>${barangayLabel}</td>
-                  <td>${payee}</td>
-                  <td>${aipReference}</td>
+                  <td>${escapeHtml(barangayLabel)}</td>
+                  <td>${escapeHtml(payee)}</td>
+                  <td>${escapeHtml(aipReference)}</td>
                   <td class="text-right">\u20B1${Number(e.gross_amount ?? e.amount ?? 0).toLocaleString()}</td>
                   <td class="text-right">\u20B1${Number(e.tax_amount ?? e.vatAmount ?? 0).toLocaleString()}</td>
-                  <td class="text-center"><span class="badge">${verificationStatus}</span></td>
+                  <td class="text-center"><span class="badge">Approved</span></td>
                 </tr>
               `;
             }).join('')}
@@ -338,12 +331,6 @@ export default function ViewerPages({
   const [readAnnounce, setReadAnnounce] = useState<AnnouncementRecord | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [popupMsg, setPopupMsg] = useState<PopupMessage | null>(null);
-  const [requestCopyDocument, setRequestCopyDocument] = useState<{ id: string; title: string; barangay: string } | null>(null);
-  const [requestCopyName, setRequestCopyName] = useState('');
-  const [requestCopyEmail, setRequestCopyEmail] = useState('');
-  const [requestCopyMessage, setRequestCopyMessage] = useState('');
-  const [requestCopyNotice, setRequestCopyNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [isRequestCopySubmitting, setIsRequestCopySubmitting] = useState(false);
 
   // Derived arrays
   const filteredAnnouncements = announcements.filter(a => {
@@ -364,25 +351,21 @@ export default function ViewerPages({
     const status = String(prog.status || '').toLowerCase();
     const isActive = status === 'upcoming' || status === 'ongoing';
     const matchesBarangay = selectedBarangayId === 'All'
-      || (tenants || []).find((tenant: any) => tenant.id === prog.barangayId)?.name === selectedBarangayId;
+      || String(prog.barangayName || '').toLowerCase() === selectedBarangayId.toLowerCase();
     return isActive && matchesBarangay;
   });
 
   // FIXED: Options match actual tax_type values in DB (VAT, EXEMPT)
   const publicExpenseCategoryOptions: string[] = ['VAT', 'EXEMPT', 'NON_VAT'];
   const filteredExpenses = useMemo(() => expenses.filter(expense => {
-    const selectedTenantId = selectedBarangayId === 'All'
-      ? null
-      : (tenants || []).find(tenant => tenant.name.toLowerCase().trim() === selectedBarangayId.toLowerCase().trim())?.id;
-    const expenseTenantId = (expense as any).tenant_id || expense.barangayId;
-    const expenseCategory = String(
-      (expense as any).budget?.category || expense.category || ''
-    ).trim();
-    const matchesBarangay = !selectedTenantId || expenseTenantId === selectedTenantId;
+    const expenseBarangayName = String((expense as any).barangay_name || '').toLowerCase().trim();
+    const expenseCategory = String(expense.category || '').trim();
+    const matchesBarangay = selectedBarangayId === 'All'
+      || expenseBarangayName === selectedBarangayId.toLowerCase().trim();
     const taxType = String((expense as any).tax_type || (expense as any).taxType || '').toUpperCase().trim();
     const matchesCategory = selectedCategory === 'All' || taxType === selectedCategory.toUpperCase() || expenseCategory === selectedCategory;
     return matchesBarangay && matchesCategory;
-  }), [expenses, selectedBarangayId, selectedCategory, tenants]);
+  }), [expenses, selectedBarangayId, selectedCategory]);
 
   // Calculate city wide transparency aggregate statistics
   const totalBudget = tenants.reduce((acc, curr) => acc + curr.totalBudget, 0);
@@ -391,11 +374,6 @@ export default function ViewerPages({
     ?? (publicDemographics as any)?.data
     ?? publicDemographics;
   const totalCityYouth = Number(_demoRaw?.total_youth ?? _demoRaw?.totalYouth ?? 0);
-
-  // Demographics aggregation
-  const maleCount = youthProfiles.filter(p => p.sex === 'Male').length;
-  const femaleCount = youthProfiles.filter(p => p.sex === 'Female').length;
-  const scholarCount = youthProfiles.filter(p => p.scholarStatus === 'Scholar').length;
 
   const _genderSource = _demoRaw?.sex_distribution ?? _demoRaw?.sexCounts;
   const _genderMap = _genderSource && typeof _genderSource === 'object' && !Array.isArray(_genderSource)
@@ -408,10 +386,6 @@ export default function ViewerPages({
       color: name === 'Male' ? '#091d64' : name === 'Female' ? '#d32f2f' : '#94a3b8',
     }))
     .filter(entry => Number.isFinite(entry.value) && entry.value >= 0);
-
-  const highSchoolCount = youthProfiles.filter(p => p.educationalLevel === 'High School' || p.educationalLevel === 'Junior High' || p.educationalLevel === 'Senior High').length;
-  const collegeCount = youthProfiles.filter(p => p.educationalLevel === 'College' || p.educationalLevel === 'Vocational').length;
-  const outOfSchoolCount = youthProfiles.filter(p => p.educationalLevel === 'Out of School Youth' || p.employmentStatus === 'Unemployed').length;
 
   const _educationSource = _demoRaw?.education_distribution ?? _demoRaw?.eduCounts;
   const _educationMap = _educationSource && typeof _educationSource === 'object' && !Array.isArray(_educationSource)
@@ -433,71 +407,23 @@ export default function ViewerPages({
       spent: t.spentBudget
     }));
 
-  // Recharts Pie Chart F2: Category expense allocations
-  const expenseCategoryTotals = useMemo(() => expenses.reduce<Record<string, number>>((totals, exp) => {
-    const category = String((exp as any).expense_category || exp.category || 'Uncategorized').trim() || 'Uncategorized';
-    const grossAmount = Number((exp as any).gross_amount ?? exp.amount) || 0;
-    totals[category] = (totals[category] || 0) + grossAmount;
-    return totals;
-  }, {}), [expenses]);
+  // Recharts Pie Chart F2: Category expense allocations from the API aggregate.
   const expenseChartColors = ['#1a237e', '#d32f2f', '#fdd835', '#78909c', '#00897b', '#6a1b9a'];
-  const expenseCategoriesData = useMemo(() => Object.entries(expenseCategoryTotals).map(([name, value], index) => ({
-    name,
-    value,
+  const expenseCategoriesData = useMemo(() => (publicFinancialSummaryQuery.data || []).map((entry, index) => ({
+    name: entry.category,
+    value: Number(entry.total_amount) || 0,
     color: expenseChartColors[index % expenseChartColors.length],
-  })).filter(entry => entry.value > 0), [expenseCategoryTotals]);
+  })).filter(entry => entry.value > 0), [publicFinancialSummaryQuery.data]);
 
   // FPD Compliance Documents list from live documents
-  const fpdDocuments = documents.filter(d => ['approved', 'published'].includes(String(d.status || '').trim().toLowerCase())).map(d => ({
-    id: d.id,
+  const fpdDocuments = documents.filter(d => String(d.status || '').trim().toLowerCase() === 'approved').map(d => ({
     title: d.title,
     category: (d as any).document_type || (d as any).category || 'Compliance',
-    barangay: tenants.find(t => t.id === ((d as any).tenant_id || d.barangayId))?.name || 'Naga City',
+    barangay: (d as any).barangay_name || 'Naga City',
     date: d.uploadedDate || (d.created_at ? getPhilippineDateString(d.created_at) : getPhilippineDateString()),
-    status: d.status || 'Compliant',
+    status: 'Approved',
+    fileUrl: (d as any).file_url || '',
   }));
-
-  const closeRequestCopyModal = () => {
-    if (isRequestCopySubmitting) return;
-    setRequestCopyDocument(null);
-    setRequestCopyName('');
-    setRequestCopyEmail('');
-    setRequestCopyMessage('');
-    setRequestCopyNotice(null);
-  };
-
-  const handleRequestCopySubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!requestCopyDocument) return;
-
-    setIsRequestCopySubmitting(true);
-    setRequestCopyNotice(null);
-    try {
-      const response = await kabisigApi.requestPublicDocumentCopy(requestCopyDocument.id, {
-        requester_name: requestCopyName.trim(),
-        requester_email: requestCopyEmail.trim(),
-        message: requestCopyMessage.trim(),
-      });
-      if (!response.success) {
-        setRequestCopyNotice({
-          type: 'error',
-          message: response.message || 'The request could not be sent. Please try again.',
-        });
-        return;
-      }
-      setRequestCopyNotice({
-        type: 'success',
-        message: response.message || 'Your request was sent to the assigned SK Chairperson.',
-      });
-    } catch (error) {
-      setRequestCopyNotice({
-        type: 'error',
-        message: error instanceof Error ? error.message : 'The request could not be sent. Please try again.',
-      });
-    } finally {
-      setIsRequestCopySubmitting(false);
-    }
-  };
 
   return (
     <div className="flex flex-col lg:flex-row h-screen bg-[#f8fafc] overflow-hidden font-sans">
@@ -571,15 +497,6 @@ export default function ViewerPages({
             </nav>
           </div>
 
-          <div className="pt-4 border-t border-white/10">
-            <button
-              onClick={onLogout}
-              className="w-full py-3 bg-rose-600 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-              Exit Public Mode
-            </button>
-          </div>
         </div>
       )}
 
@@ -633,13 +550,6 @@ export default function ViewerPages({
               <span className="px-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest block">System</span>
             </div>
 
-            <button
-              onClick={onLogout}
-              className="w-full text-left px-4 py-2.5 rounded-lg text-xs font-bold transition-all flex items-center gap-3 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-            >
-              <LogOut className="w-4 h-4 text-rose-400" />
-              Exit Public Mode
-            </button>
           </nav>
         </div>
       </aside>
@@ -979,10 +889,8 @@ export default function ViewerPages({
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                   {[...group.officials]
                                     .sort((a, b) => getOfficialHierarchyRank(a) - getOfficialHierarchyRank(b))
-                                    .map((official) => {
-                                      if (official.status !== 'active' || official.full_name.toLowerCase().includes('pending')) return null;
-                                      return (
-                                      <div key={official.id} className="flex items-center gap-3 rounded-xl border border-slate-100 bg-white p-3">
+                                    .map((official, officialIndex) => (
+                                      <div key={`${official.official_role}-${official.full_name}-${officialIndex}`} className="flex items-center gap-3 rounded-xl border border-slate-100 bg-white p-3">
                                         <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-blue-50 text-[#091d64]">
                                           {official.avatar_url ? (
                                             <img
@@ -996,14 +904,13 @@ export default function ViewerPages({
                                           )}
                                         </div>
                                         <div className="min-w-0">
-                                          <p className="break-words text-sm font-bold text-slate-800">{formatOfficialName(official)}</p>
+                                          <p className="break-words text-sm font-bold text-slate-800">{official.full_name}</p>
                                           <p className="text-xs font-semibold text-slate-500">
-                                            {official.official_role || (official.role_id === 2 ? 'SK Chairperson' : 'SK Official')}
+                                            {official.official_role || 'SK Official'}
                                           </p>
                                         </div>
                                       </div>
-                                      );
-                                    })}
+                                    ))}
                                 </div>
                               )}
                             </div>
@@ -1087,15 +994,17 @@ export default function ViewerPages({
                         <PieChartIcon className="w-4 h-4 text-rose-600" />
                         Federation Expense Categories Distribution
                       </h4>
-                      {isLoadingPublicExpenses ? (
+                      {publicFinancialSummaryQuery.isFetching && !publicFinancialSummaryQuery.data ? (
                         <div
                           className="h-56 w-full animate-pulse rounded-lg bg-slate-100"
                           role="status"
                           aria-label="Loading expense categories"
                         />
-                      ) : publicExpensesQuery.isError && !publicExpensesQuery.data ? (
+                      ) : publicFinancialSummaryQuery.isError ? (
                         <div role="alert" className="h-56 flex items-center justify-center text-sm text-rose-600">
-                          {publicExpensesError}
+                          {publicFinancialSummaryQuery.error instanceof Error
+                            ? publicFinancialSummaryQuery.error.message
+                            : 'Public financial summary could not be loaded.'}
                         </div>
                       ) : expenseCategoriesData.length > 0 ? (
                         <div className="h-56 w-full min-w-0 flex justify-center overflow-hidden">
@@ -1246,8 +1155,8 @@ export default function ViewerPages({
                             <tr>
                               <td colSpan={5} className="px-5 py-8 text-center text-slate-400">Loading public disclosure documents...</td>
                             </tr>
-                          ) : fpdDocuments.map(doc => (
-                            <tr key={doc.id} className="hover:bg-slate-50">
+                          ) : fpdDocuments.map((doc, documentIndex) => (
+                            <tr key={`${doc.title}-${doc.date}-${documentIndex}`} className="hover:bg-slate-50">
                               <td className="px-5 py-3.5">
                                 <span className="font-bold text-slate-800 block">{doc.title}</span>
                                 <span className="text-[10px] text-slate-400 font-mono">{doc.category}</span>
@@ -1260,22 +1169,22 @@ export default function ViewerPages({
                                 </span>
                               </td>
                               <td className="px-5 py-3.5 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setRequestCopyDocument({ id: doc.id, title: doc.title, barangay: doc.barangay });
-                                    setRequestCopyNotice(null);
-                                  }}
-                                  className="text-[#091d64] hover:text-[#122878] font-bold flex items-center gap-1 ml-auto cursor-pointer"
-                                >
-                                  <Download className="w-3.5 h-3.5 text-amber-500" /> Request Copy
-                                </button>
+                                {doc.fileUrl ? (
+                                  <a
+                                    href={doc.fileUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-[#091d64] hover:text-[#122878] font-bold flex items-center gap-1 ml-auto"
+                                  >
+                                    <Download className="w-3.5 h-3.5 text-amber-500" /> View Document
+                                  </a>
+                                ) : <span className="text-slate-400">Unavailable</span>}
                               </td>
                             </tr>
                           ))}
                           {!publicDocumentsQuery.isError && !publicDocumentsQuery.isFetching && fpdDocuments.length === 0 && (
                             <tr>
-                              <td colSpan={5} className="px-5 py-8 text-center text-slate-400">No approved or published disclosure documents are available.</td>
+                              <td colSpan={5} className="px-5 py-8 text-center text-slate-400">No approved disclosure documents are available.</td>
                             </tr>
                           )}
                         </tbody>
@@ -1368,8 +1277,8 @@ export default function ViewerPages({
                               No public expense records available.
                             </td>
                           </tr>
-                        ) : filteredExpenses.map(exp => (
-                          <tr key={exp.id} className="hover:bg-slate-50">
+                        ) : filteredExpenses.map((exp, expenseIndex) => (
+                          <tr key={`${exp.barangay_name}-${(exp as any).expense_date || ''}-${exp.gross_amount}-${expenseIndex}`} className="hover:bg-slate-50">
                             <td className="px-5 py-3.5">
                               <span className="block font-bold text-slate-800">
                                 {(exp as any).expense_category || exp.category || 'Uncategorized'}
@@ -1382,7 +1291,7 @@ export default function ViewerPages({
                               {'\u20B1'}{Number(exp.gross_amount ?? exp.amount ?? 0).toLocaleString()}
                             </td>
                             <td className="px-5 py-3.5 text-slate-600">
-                              <span className="block">{exp.program?.title || 'Program expense'}</span>
+                              <span className="block">{(exp as any).program_title || 'Program expense'}</span>
                               <span className="block text-xs text-slate-400 italic">Recipient not disclosed</span>
                             </td>
                             <td className="px-5 py-3.5 text-center">
@@ -1467,16 +1376,19 @@ export default function ViewerPages({
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {featuredActivePrograms.slice(0, visiblePrograms).map((prog: any) => (
-                      <div key={prog.id} className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition-shadow">
-                        <div key={`img-${prog.id}`} className="relative w-full h-48 overflow-hidden bg-slate-100">
-                            {prog.image_url || prog.imageUrl || prog.banner_url ? (
+                    {featuredActivePrograms.slice(0, visiblePrograms).map((prog: Program, programIndex: number) => {
+                      const programKey = getPublicProgramKey(prog);
+                      const publicBudget = budgetCache[programKey];
+                      return (
+                      <div key={`${programKey}-${programIndex}`} className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+                        <div className="relative w-full h-48 overflow-hidden bg-slate-100">
+                            {prog.imageUrl ? (
                               <img
-                                src={getImageUrl(prog.image_url || prog.imageUrl || prog.banner_url)}
-                                alt={prog.title || 'Program image'}
+                                src={getImageUrl(prog.imageUrl)}
+                                alt={prog.title}
                                 loading="lazy"
                                 className="w-full h-48 object-cover cursor-pointer"
-                                onClick={() => setLightboxImg(getImageUrl(prog.image_url || prog.imageUrl || prog.banner_url))}
+                                onClick={() => setLightboxImg(getImageUrl(prog.imageUrl))}
                               />
                             ) : (
                               <div className="w-full h-full flex flex-col items-center justify-center bg-slate-100">
@@ -1492,7 +1404,7 @@ export default function ViewerPages({
                               {prog.status}
                             </span>
                           </div>
-                          <p className="text-[10px] text-slate-500 font-bold">Brgy. {sortedTenants.find((t: any) => t.id === prog.barangayId)?.name || "Naga City"}</p>
+                          <p className="text-[10px] text-slate-500 font-bold">Brgy. {prog.barangayName || "Naga City"}</p>
                           <div className="flex justify-between items-center text-[10px] text-slate-400 font-medium pt-1 border-t border-slate-100">
                             <span>{prog.location}</span>
                             <span className="font-mono font-bold text-[#091d64]">{'\u20B1'}{Number(prog.budgetAllocation || 0).toLocaleString()}</span>
@@ -1500,22 +1412,22 @@ export default function ViewerPages({
                         </div>
                         <button
                           type="button"
-                          onClick={() => toggleBudget(prog.id)}
+                          onClick={() => toggleBudget(prog)}
                           className="w-full text-[10px] font-bold text-[#091d64] bg-white hover:bg-slate-100 border border-slate-200 rounded-lg py-1.5 transition-colors"
                         >
-                          {expandedBudget === prog.id ? "Hide Budget Breakdown" : "View Budget Breakdown"}
+                          {expandedBudget === programKey ? "Hide Budget Breakdown" : "View Budget Breakdown"}
                         </button>
-                        {expandedBudget === prog.id && budgetCache[prog.id] && (
+                        {expandedBudget === programKey && publicBudget && (
                           <div className="bg-white rounded-lg border border-slate-200 p-3 space-y-2 text-[10px]">
                             <div className="w-full overflow-x-auto">
                               <table className="w-full min-w-[400px]">
                               <tbody>
-                                {(Array.isArray(budgetCache[prog.id]?.expenses) ? budgetCache[prog.id].expenses : []).map((e: any) => (
-                                  <tr key={e.id} className="border-b border-slate-100 last:border-0">
+                                {(Array.isArray(publicBudget?.expenses) ? publicBudget.expenses : []).map((e: any, expenseIndex: number) => (
+                                  <tr key={`${e.title}-${e.expense_date}-${expenseIndex}`} className="border-b border-slate-100 last:border-0">
                                     <td className="py-1 text-slate-700 font-medium">{e.title}</td>
                                     <td className="py-1 text-right font-mono text-slate-800">{'\u20B1'}{Number(e.gross_amount || 0).toLocaleString()}</td>
                                     <td className="py-1 pl-2 text-right text-[9px] uppercase font-bold">
-                                      <span className={e.status === "approved" ? "text-emerald-600" : "text-amber-600"}>{e.status}</span>
+                                      <span className="text-emerald-600">Approved</span>
                                     </td>
                                   </tr>
                                 ))}
@@ -1525,26 +1437,27 @@ export default function ViewerPages({
                             <div className="pt-2 border-t border-slate-200 space-y-1">
                               <div className="flex justify-between font-semibold text-slate-700">
                                 <span>Total Allocation</span>
-                                <span className="font-mono">{'\u20B1'}{Number(budgetCache[prog.id].summary.total_allocated || 0).toLocaleString()}</span>
+                                <span className="font-mono">{'\u20B1'}{Number(publicBudget.summary.total_allocated || 0).toLocaleString()}</span>
                               </div>
                               <div className="flex justify-between font-semibold text-slate-700">
                                 <span>Total Spent</span>
-                                <span className="font-mono text-rose-600">{'\u20B1'}{Number(budgetCache[prog.id].summary.total_spent || 0).toLocaleString()}</span>
+                                <span className="font-mono text-rose-600">{'\u20B1'}{Number(publicBudget.summary.total_spent || 0).toLocaleString()}</span>
                               </div>
                               <div className="flex justify-between font-semibold text-slate-700">
                                 <span>Remaining</span>
-                                <span className="font-mono text-emerald-600">{'\u20B1'}{Number(budgetCache[prog.id].summary.remaining_balance || 0).toLocaleString()}</span>
+                                <span className="font-mono text-emerald-600">{'\u20B1'}{Number(publicBudget.summary.remaining_balance || 0).toLocaleString()}</span>
                               </div>
                               <div className="flex justify-between font-bold text-[#091d64] pt-1 border-t border-slate-200">
                                 <span>Utilization</span>
-                                <span>{budgetCache[prog.id].summary.utilization_rate}%</span>
+                                <span>{publicBudget.summary.utilization_rate}%</span>
                               </div>
                             </div>
                           </div>
                         )}
                         <PopupDialog notice={popupMsg} onClose={() => setPopupMsg(null)} />
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                   {featuredActivePrograms.length > visiblePrograms && (
                     <div className="flex justify-center mt-6">
@@ -1772,87 +1685,6 @@ export default function ViewerPages({
           </button>
         )}
       </div>
-      {requestCopyDocument && (
-        <div className="fixed inset-0 z-[100000] flex items-center justify-center bg-slate-950/60 p-4">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="request-copy-title"
-            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"
-          >
-            <div className="mb-5 flex items-start justify-between gap-4">
-              <div>
-                <h2 id="request-copy-title" className="text-lg font-bold text-slate-900">Request a document copy</h2>
-                <p className="mt-1 text-sm text-slate-500">{requestCopyDocument.title} &middot; {requestCopyDocument.barangay}</p>
-              </div>
-              <button
-                type="button"
-                aria-label="Close request form"
-                onClick={closeRequestCopyModal}
-                disabled={isRequestCopySubmitting}
-                className="rounded-full p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            {requestCopyNotice?.type === 'success' ? (
-              <div className="space-y-4">
-                <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{requestCopyNotice.message}</p>
-                <button type="button" onClick={closeRequestCopyModal} className="rounded-lg bg-[#091d64] px-4 py-2 text-sm font-semibold text-white">
-                  Done
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleRequestCopySubmit} className="space-y-4">
-                {requestCopyNotice?.type === 'error' && (
-                  <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{requestCopyNotice.message}</p>
-                )}
-                <label className="block text-sm font-semibold text-slate-700">
-                  Your name
-                  <input
-                    required
-                    maxLength={100}
-                    value={requestCopyName}
-                    onChange={event => setRequestCopyName(event.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal"
-                  />
-                </label>
-                <label className="block text-sm font-semibold text-slate-700">
-                  Your email
-                  <input
-                    required
-                    type="email"
-                    maxLength={254}
-                    value={requestCopyEmail}
-                    onChange={event => setRequestCopyEmail(event.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal"
-                  />
-                </label>
-                <label className="block text-sm font-semibold text-slate-700">
-                  Message <span className="font-normal text-slate-400">(optional)</span>
-                  <textarea
-                    maxLength={1000}
-                    rows={4}
-                    value={requestCopyMessage}
-                    onChange={event => setRequestCopyMessage(event.target.value)}
-                    className="mt-1 w-full resize-y rounded-lg border border-slate-300 px-3 py-2 font-normal"
-                  />
-                </label>
-                <p className="text-xs text-slate-500">
-                  Your name, email, and message will be shared only with the assigned SK Chairperson to fulfill this request.
-                </p>
-                <button
-                  type="submit"
-                  disabled={isRequestCopySubmitting}
-                  className="w-full rounded-lg bg-[#091d64] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#122878] disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {isRequestCopySubmitting ? 'Sending request...' : 'Send request'}
-                </button>
-              </form>
-            )}
-          </section>
-        </div>
-      )}
       {lightboxImg && (
         <div
           className="fixed inset-0 z-[99999] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 cursor-zoom-out"

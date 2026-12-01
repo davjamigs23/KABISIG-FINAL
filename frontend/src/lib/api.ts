@@ -48,18 +48,8 @@ export interface SystemNotification {
 }
 
 export interface PublicOfficialRosterEntry {
-  id: string;
   full_name: string;
-  first_name?: string | null;
-  middle_name?: string | null;
-  last_name?: string | null;
-  suffix?: string | null;
-  role_id: number;
-  status: string;
   official_role: string;
-  position: string;
-  sex?: string | null;
-  gender_title: string;
   avatar_url: string | null;
 }
 
@@ -453,8 +443,22 @@ class KabisigApiClient {
     return [];
   }
 
-  async getPublicProgramBudget(programId: string): Promise<any | null> {
-    const res = await this.request<any>('/public/programs/' + programId + '/budget', { method: 'GET' });
+  async getPublicProgramBudget(program: {
+    title: string;
+    start_date: string;
+    end_date: string;
+    barangay_name: string;
+  }): Promise<any | null> {
+    const params = new URLSearchParams({
+      title: program.title,
+      start_date: program.start_date,
+      end_date: program.end_date,
+      barangay_name: program.barangay_name,
+    });
+    const res = await this.request<any>(`/public/programs/budget?${params.toString()}`, { method: 'GET' });
+    if (!res.success) {
+      throw new Error(res.message || 'Public program budget could not be loaded.');
+    }
     return res.data || null;
   }
 
@@ -526,6 +530,20 @@ class KabisigApiClient {
     return res.data;
   }
 
+  async getPublicFinancialSummary(): Promise<Array<{ category: string; total_amount: number }>> {
+    const res = await this.request<Array<{ category: string; total_amount: number }>>(
+      '/public/financial-summary',
+      { method: 'GET' },
+    );
+    if (!res.success) {
+      throw new Error(res.message || 'Failed to load the public financial summary.');
+    }
+    if (!Array.isArray(res.data)) {
+      throw new Error('The public financial summary response was invalid.');
+    }
+    return res.data;
+  }
+
   async inviteSkOfficial(barangayId: string, email: string, officialRole: string, name?: { first_name?: string | null; middle_name?: string | null; last_name?: string | null; suffix?: string | null }): Promise<{ success: boolean; message?: string; data?: any; error?: any; details?: any }> {
     return await this.request<any>('/admin/invite-sk-official', {
       method: 'POST',
@@ -569,16 +587,6 @@ class KabisigApiClient {
     if (!res.success) throw new Error(res.message || 'Public disclosure documents could not be loaded.');
     if (!Array.isArray(res.data)) throw new Error('The public documents endpoint returned an invalid response.');
     return res.data;
-  }
-
-  async requestPublicDocumentCopy(
-    documentId: string,
-    payload: { requester_name: string; requester_email: string; message?: string }
-  ): Promise<{ success: boolean; data?: { document_id: string }; message?: string }> {
-    return this.request<{ document_id: string }>(
-      `/public/documents/${encodeURIComponent(documentId)}/request-copy`,
-      { method: 'POST', body: JSON.stringify(payload) }
-    );
   }
 
   async getPublicOfficials(): Promise<PublicOfficialsGroup[]> {

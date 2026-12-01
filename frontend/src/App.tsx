@@ -64,6 +64,8 @@ function mapBackendProgram(program: any): Program {
     description: program.description || '',
     startDate: program.start_date ? getPhilippineDateString(program.start_date) : '',
     endDate: program.end_date ? getPhilippineDateString(program.end_date) : '',
+    publicStartDate: program.start_date || '',
+    publicEndDate: program.end_date || '',
     location: program.location || '',
     maxParticipants: Number(program.total_slots) || 0,
     budgetAllocation: Number(program.budget_allocation) || 0,
@@ -752,8 +754,8 @@ function AppContent() {
       const refreshPublicPrograms = () => {
         kabisigApi.getPublicPrograms().then(rows => {
           if (!isMounted) return;
-          setPrograms(rows.map((p: any): Program => ({
-            id: p.id,
+          setPrograms(rows.map((p: any, index: number): Program => ({
+            id: `public-program-${index}`,
             title: p.title,
             imageUrl: p.image_url || p.imageUrl || '',
             description: p.description || '',
@@ -767,7 +769,9 @@ function AppContent() {
             category: p.category || 'Other',
             status: (String((p as any).status).toLowerCase() === 'completed' ? 'Completed' : computeProgramStatus(p)),
             registeredCount: 0,
-            barangayId: p.tenant_id,
+            barangayName: p.barangay_name || '',
+            publicStartDate: p.start_date || '',
+            publicEndDate: p.end_date || '',
           })));
         }).catch(error => console.warn('Unable to load public programs:', error));
       };
@@ -1956,12 +1960,10 @@ function AppContent() {
         <ViewerPages 
           tenants={tenants}
           programs={programs}
-          youthProfiles={youthProfiles}
           documents={documents}
           resolutions={resolutions}
           expenses={expenses}
           announcements={announcements.filter(announcement => announcement.status === 'published')}
-          onLogout={handleLogout}
           onNavigateSignUp={() => {
             setCurrentRole(null);
             setPublicView('signup');
