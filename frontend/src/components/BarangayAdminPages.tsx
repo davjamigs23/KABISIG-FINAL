@@ -996,7 +996,8 @@ export default function BarangayAdminPages({
   const selectableYouthProfiles = filteredProfiles.filter(profile =>
     isPendingYouthReview(profile) && Boolean(profile.userId)
   );
-  const selectedPendingYouthIds = selectableYouthProfiles
+  const selectedPendingYouthIds = pendingRegistrations
+    .filter(profile => Boolean(profile.userId))
     .map(profile => profile.userId!)
     .filter(userId => selectedYouthIds.has(userId));
   const allVisiblePendingYouthSelected = selectableYouthProfiles.length > 0
@@ -2626,50 +2627,49 @@ return (
                 </div>
               </div>
 
-                {selectedPendingYouthIds.length > 0 && (
-                  <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 p-3">
-                    <span className="mr-auto text-xs font-bold text-[#091d64]">
-                      {selectedPendingYouthIds.length} pending application{selectedPendingYouthIds.length === 1 ? '' : 's'} selected
-                    </span>
-                    <button
-                      type="button"
-                      disabled={isBulkReviewingYouth}
-                      onClick={() => void handleBulkYouthReview('approve')}
-                      className="rounded-lg bg-emerald-700 px-3 py-2 text-[10px] font-extrabold text-white disabled:opacity-50"
-                    >
-                      {isBulkReviewingYouth ? 'Working...' : 'Approve Selected'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBulkReviewingYouth}
-                      onClick={() => void handleBulkYouthReview('reject')}
-                      className="rounded-lg bg-rose-700 px-3 py-2 text-[10px] font-extrabold text-white disabled:opacity-50"
-                    >
-                      Reject Selected
-                    </button>
-                  </div>
-                )}
+                <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 p-3">
+                  <span className="mr-auto text-xs font-bold text-[#091d64]">
+                    {selectedPendingYouthIds.length} youth selected
+                  </span>
+                  <button
+                    type="button"
+                    disabled={selectedPendingYouthIds.length === 0 || isBulkReviewingYouth}
+                    onClick={() => void handleBulkYouthReview('approve')}
+                    className="rounded-lg bg-emerald-700 px-3 py-2 text-[10px] font-extrabold text-white disabled:opacity-50"
+                  >
+                    {isBulkReviewingYouth ? 'Working...' : 'Approve Selected'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selectedPendingYouthIds.length === 0 || isBulkReviewingYouth}
+                    onClick={() => void handleBulkYouthReview('reject')}
+                    className="rounded-lg bg-rose-700 px-3 py-2 text-[10px] font-extrabold text-white disabled:opacity-50"
+                  >
+                    Reject Selected
+                  </button>
+                </div>
 
                 <div className="border border-slate-100 rounded-lg overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
-                  <table className="w-full table-fixed text-left text-xs text-slate-600 min-w-[720px] md:min-w-0">
+                  <table className="w-full table-fixed text-left text-xs text-slate-600 min-w-[800px] md:min-w-0">
                     <colgroup>
-                      <col style={{ width: '4%' }} />
-                      <col style={{ width: '18%' }} />
-                      <col style={{ width: '11%' }} />
-                      <col style={{ width: '19%' }} />
-                      <col style={{ width: '20%' }} />
                       <col style={{ width: '10%' }} />
+                      <col style={{ width: '15%' }} />
+                      <col style={{ width: '11%' }} />
                       <col style={{ width: '18%' }} />
+                      <col style={{ width: '19%' }} />
+                      <col style={{ width: '10%' }} />
+                      <col style={{ width: '17%' }} />
                     </colgroup>
                     <thead className="bg-slate-50 text-[10px] text-slate-500 font-extrabold uppercase border-b border-slate-100">
                       <tr>
                         <th className="px-2 py-3 text-center">
-                          {selectableYouthProfiles.length > 0 && (
+                          <label className="inline-flex items-center justify-center gap-1.5 normal-case">
                             <input
                               type="checkbox"
                               aria-label="Select all pending youth applications"
+                              className="accent-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
                               checked={allVisiblePendingYouthSelected}
-                              disabled={isBulkReviewingYouth}
+                              disabled={selectableYouthProfiles.length === 0 || isBulkReviewingYouth}
                               onChange={(event) => {
                                 const visibleIds = selectableYouthProfiles.map(profile => profile.userId!);
                                 setSelectedYouthIds(previous => {
@@ -2680,7 +2680,8 @@ return (
                                 });
                               }}
                             />
-                          )}
+                            <span>Select All</span>
+                          </label>
                         </th>
                         <th className="px-2 py-3 break-words min-w-[140px] md:min-w-0">Youth Profile</th>
                         <th className="px-2 py-3 break-words">Age / Sex</th>
@@ -2693,22 +2694,22 @@ return (
                     <tbody className="divide-y divide-slate-100 font-medium text-slate-700">{!youthProfilesLoading && !youthProfilesError && filteredProfiles.map(p => (
                         <tr key={p.id} className="hover:bg-slate-50/50">
                           <td className="px-2 py-3 text-center align-top">
-                            {isPendingYouthReview(p) && p.userId ? (
-                              <input
-                                type="checkbox"
-                                aria-label={`Select ${formatOfficialName({ ...p, full_name: p.full_name || p.name, role_id: 4 })}`}
-                                checked={selectedYouthIds.has(p.userId)}
-                                disabled={isBulkReviewingYouth}
-                                onChange={(event) => {
-                                  setSelectedYouthIds(previous => {
-                                    const next = new Set(previous);
-                                    if (event.target.checked) next.add(p.userId!);
-                                    else next.delete(p.userId!);
-                                    return next;
-                                  });
-                                }}
-                              />
-                            ) : null}
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${formatOfficialName({ ...p, full_name: p.full_name || p.name, role_id: 4 })}`}
+                              className="accent-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
+                              checked={Boolean(p.userId && selectedYouthIds.has(p.userId))}
+                              disabled={!isPendingYouthReview(p) || !p.userId || isBulkReviewingYouth}
+                              onChange={(event) => {
+                                if (!p.userId) return;
+                                setSelectedYouthIds(previous => {
+                                  const next = new Set(previous);
+                                  if (event.target.checked) next.add(p.userId!);
+                                  else next.delete(p.userId!);
+                                  return next;
+                                });
+                              }}
+                            />
                           </td>
                           <td className="px-2 py-3 align-top font-extrabold text-slate-800">
                             <div className="flex items-start gap-2 min-w-0">
