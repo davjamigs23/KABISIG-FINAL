@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { User, MapPin, Mail, Phone, Calendar, VenusAndMars, X, Loader2, Camera, Save, Edit2 } from 'lucide-react';
 import { kabisigApi } from '../lib/api';
 import ImageCropModal from './ImageCropModal';
-import { splitFullName } from '../lib/name';
+import { getAvatarInitial, splitFullName } from '../lib/name';
 import { formatOfficialName } from '../lib/officialFormatting';
 
 export default function ProfileSettings() {
@@ -159,7 +159,9 @@ export default function ProfileSettings() {
           <div className="flex items-center gap-6">
             <div className="relative">
               <div className="w-24 h-24 rounded-full bg-[#091d64] text-white flex items-center justify-center text-4xl font-black shadow-md overflow-hidden border-4 border-white">
-                {user?.avatar_url ? <img src={user.avatar_url} alt="Profile" className="w-full h-full object-cover" /> : getName().charAt(0)}
+                {user?.avatar_url
+                  ? <img src={user.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+                  : getAvatarInitial(user?.first_name, user?.full_name || user?.name || getName())}
               </div>
               <label className={`absolute bottom-0 right-0 p-2 bg-amber-400 rounded-full shadow-sm border-2 border-white ${isUploadingPhoto ? 'cursor-wait opacity-60' : 'cursor-pointer hover:bg-amber-300'}`}>
                 {isUploadingPhoto ? <Loader2 className="w-4 h-4 text-amber-950 animate-spin" /> : <Camera className="w-4 h-4 text-amber-950" />}

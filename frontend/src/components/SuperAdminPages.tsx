@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import ProfileSettings from './ProfileSettings';
 import AuditLogAccordion from './AuditLogAccordion';
 import { formatOfficialName } from '../lib/officialFormatting';
-import { splitFullName } from '../lib/name';
+import { getAvatarInitial, splitFullName } from '../lib/name';
 import { 
   LayoutDashboard, Building2, BarChart3, History, 
   Plus, Edit2, Search, Filter, Download, FileSpreadsheet,
@@ -817,12 +817,7 @@ useEffect(() => {
     return { label: 'Pending', className: 'bg-amber-100 text-amber-800' };
   };
 
-  const getInitial = (name: string) => {
-    if (!name) return '?';
-    // Strip prefixes like Hon., Ms., Mr., etc. (handles periods and spaces)
-    const cleanName = name.replace(/^(Hon\.|Ms\.|Mr\.|Mrs\.|Dr\.|Engr\.)\s*/gi, '').trim();
-    return cleanName.charAt(0).toUpperCase() || '?';
-  };
+  const getInitial = (name: string, firstName?: string | null) => getAvatarInitial(firstName, name);
 
   const dedupeOfficials = (officials: any[]) => {
     const seen = new Set<string>();
@@ -868,7 +863,7 @@ useEffect(() => {
           <img src={official.avatar_url} alt="" className="h-6 w-6 rounded-full object-cover" />
         ) : (
           <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-100 text-[10px] font-black text-[#091d64]">
-            {getInitial(isPending ? 'Pending Invitation' : official.full_name)}
+            {getInitial(isPending ? 'Pending Invitation' : official.full_name, isPending ? null : official.first_name)}
           </span>
         )}
         <span className="min-w-0">
@@ -2883,7 +2878,7 @@ useEffect(() => {
                                 <img src={person.avatar_url} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
                               ) : (
                                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-sm font-black text-[#091d64]">
-                                  {getInitial(person.full_name)}
+                                  {getInitial(person.full_name, person.first_name)}
                                 </div>
                               )}
                               <div className="min-w-0">

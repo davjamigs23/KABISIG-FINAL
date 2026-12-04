@@ -3,7 +3,7 @@ import { formatCurrencyInput } from '../lib/utils';
 import { YOUTH_SECTOR_OPTIONS } from '../lib/youthSectorOptions';
 import ProfileSettings from './ProfileSettings';
 import { useRef, useState, useEffect, useMemo, type FormEvent } from 'react';
-import { composeFullName, splitFullName } from '../lib/name';
+import { composeFullName, getAvatarInitial, splitFullName } from '../lib/name';
 import { formatPhilippineDate, formatPhilippineDateTime, getPhilippineDateString } from '../lib/dateUtils';
 import { 
   Building2, 
@@ -4409,7 +4409,7 @@ export default function OfficialPages({
                             >
                               <div className="flex items-center gap-2.5">
                                 <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${isPresent ? 'bg-emerald-600 text-white' : 'bg-[#091d64] text-white'}`}>
-                                  {participantName.charAt(0)}
+                                  {getAvatarInitial(undefined, participantName)}
                                 </div>
                                 <div className="text-left">
                                   <p className="text-xs font-bold text-slate-800">{participantName}</p>

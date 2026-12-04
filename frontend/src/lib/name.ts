@@ -10,6 +10,17 @@ export interface NameParts {
   suffix?: string | null;
 }
 
+export function getAvatarInitial(firstName?: string | null, fullName?: string | null): string {
+  const resolvedFirstName = String(firstName ?? '').trim();
+  if (resolvedFirstName) return resolvedFirstName.charAt(0).toUpperCase();
+
+  const nameWithoutHonorifics = String(fullName ?? '')
+    .trim()
+    .replace(/^(?:(?:Hon|Mr|Ms|Mrs|Dr|Engr|Atty)\.?(?:\s+|$))+/i, '')
+    .trim();
+  return nameWithoutHonorifics.charAt(0).toUpperCase() || '?';
+}
+
 const SUFFIX_VALUES = new Set(['jr.', 'sr.', 'ii', 'iii', 'iv', 'v', 'jr', 'sr']);
 const ROMAN_SUFFIXES = new Set(['ii', 'iii', 'iv', 'v', 'i']);
 
