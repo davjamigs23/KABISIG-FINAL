@@ -988,7 +988,6 @@ function AppContent() {
         if (!isMounted) return;
         const message = error instanceof Error ? error.message : 'Unable to load youth profiles.';
         setYouthProfilesError(message);
-        console.warn('Unable to refresh youth management records:', message);
       }).finally(() => {
         if (isMounted && !hasLoaded) {
           hasLoaded = true;

@@ -88,6 +88,10 @@ const SEX_OPTIONS = ['Male', 'Female', 'Other', 'Prefer not to say'];
 const CIVIL_STATUS_OPTIONS = ['Single', 'Married', 'Widowed', 'Separated'];
 const EDUCATION_OPTIONS = ['Elementary', 'High School', 'Vocational', 'College', 'Post-Graduate', 'Out of School Youth'];
 const EMPLOYMENT_STATUS_OPTIONS = ['Employed', 'Unemployed', 'Self-Employed', 'Student'];
+const SCHOLAR_STATUS_OPTIONS = [
+  { value: 'Non-Scholar', label: 'Non-Scholar' },
+  { value: 'Scholar', label: 'Scholar / Grantee' },
+];
 const SCHOLARSHIP_TYPE_OPTIONS = ['Government', 'Private', 'Academic', 'NGO', 'Other'];
 const YEAR_LEVEL_OPTIONS = [
   { value: '1', label: '1st Year' },
@@ -97,6 +101,13 @@ const YEAR_LEVEL_OPTIONS = [
   { value: '5', label: '5th Year' },
   { value: 'Graduate', label: 'Graduate' },
 ];
+
+const normalizeScholarStatus = (value: unknown) => {
+  const rawValue = String(value ?? '').trim().toLowerCase();
+  if (rawValue === 'scholar' || rawValue === 'scholar / grantee' || rawValue === 'yes') return 'Scholar';
+  if (/^(?:non|not)[-\s]*scholar$/.test(rawValue) || rawValue === 'no') return 'Non-Scholar';
+  return SCHOLAR_STATUS_OPTIONS.find(({ value: option }) => option.toLowerCase() === rawValue)?.value || '';
+};
 
 interface SuperAdminPagesProps {
   barangays: BarangayTenant[];
@@ -231,7 +242,6 @@ useEffect(() => {
     clearTypoLookupResult();
     setIsSearching(true);
     try {
-      console.log('Sending search term:', searchValue);
       const res = await kabisigApi.lookupUser(searchValue);
       if (!res.success || !res.data) {
         clearTypoLookupResult();
@@ -309,7 +319,7 @@ useEffect(() => {
         profile?.employment_status ?? user.employment_status,
         EMPLOYMENT_STATUS_OPTIONS
       ));
-      setTypoScholarStatus(String(profile?.scholar_status ?? user.scholar_status ?? ''));
+      setTypoScholarStatus(normalizeScholarStatus(profile?.scholar_status ?? user.scholar_status));
       setTypoScholarshipType(normalizeDropdownValue(
         profile?.scholarship_type ?? profile?.scholarship_source ?? user.scholarship_type ?? user.scholarship_source,
         SCHOLARSHIP_TYPE_OPTIONS
@@ -4130,10 +4140,13 @@ useEffect(() => {
                   </div>}
                   {![2, 3].includes(typoTargetUser?.role_id ?? 0) && <div>
                     <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Scholar Status</label>
-                    <input type="text" value={typoScholarStatus} disabled={!isEditingCreds} onChange={e => {
+                    <select value={typoScholarStatus} disabled={!isEditingCreds} onChange={e => {
                       setTypoScholarStatus(e.target.value);
-                      if (!/\bscholar\b/i.test(e.target.value) || /\b(?:not|non)[-\s]+scholar\b/i.test(e.target.value)) setTypoScholarshipType('');
-                    }} placeholder="e.g. Scholar, Not Scholar" className="w-full border border-slate-200 rounded-lg p-2.5 text-xs" />
+                      if (e.target.value !== 'Scholar') setTypoScholarshipType('');
+                    }} className="w-full border border-slate-200 rounded-lg p-2.5 text-xs">
+                      <option value="">Leave unchanged</option>
+                      {SCHOLAR_STATUS_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                    </select>
                   </div>}
                   {(hasScholarStatus || Boolean(typoScholarshipType)) && ![2, 3].includes(typoTargetUser?.role_id ?? 0) && (
                     <div>

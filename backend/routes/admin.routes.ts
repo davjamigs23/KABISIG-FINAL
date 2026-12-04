@@ -1,4 +1,5 @@
 import { sendEmail } from '../utils/email.js';
+import { randomBytes } from 'node:crypto';
 import express from 'express';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
@@ -8,6 +9,10 @@ import { sendSuccess, sendCreated, sendError } from '../utils/response.js';
 import { authenticateUser, requireRoles } from '../middleware/auth.js';
 import type { AuthRequest } from '../types/database.types.js';
 import { resolveName } from '../utils/name.js';
+
+function createTemporaryPassword(): string {
+  return `Kb${randomBytes(8).toString('hex')}A!1`;
+}
 
 async function sendInvitationEmail(email: string, role: string, setupLink: string): Promise<void> {
   const htmlMsg = `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px; border: 1px solid #e2e8f0; border-radius: 12px;">
@@ -80,7 +85,6 @@ async function inviteWithBrevo(
       return { data: result.data, error: attemptError };
     }
 
-    console.info(`[INVITATION LINK] type=${type} result=success`);
     return { data: result.data, error: null };
   };
 
@@ -388,7 +392,6 @@ router.post(
       sendError(res, `Supabase link type 'magiclink' failed: ${reason}`, 502, { link_type: 'magiclink' });
       return;
     }
-    console.info('[INVITATION LINK] type=magiclink result=success');
 
     try {
       await sendInvitationEmail(cleanEmail, 'SK Chairperson', actionLink);
@@ -447,7 +450,6 @@ router.get('/users/lookup', authenticateUser, requireRoles('SUPER_ADMIN'), async
     const rawSearchTerm = String(
       req.query.identifier ?? req.query.searchTerm ?? req.body?.searchTerm ?? ''
     );
-    console.log('Backend received search term:', rawSearchTerm);
     const identifier = rawSearchTerm.trim();
     if (!identifier) { sendError(res, 'Identifier is required.', 400); return; }
 
@@ -601,14 +603,6 @@ router.get('/users/lookup', authenticateUser, requireRoles('SUPER_ADMIN'), async
       return;
     }
 
-    console.log('Final query result:', {
-      id: user.id,
-      role_id: user.role_id,
-      status: user.status,
-      emailPresent: Boolean(user.email || authResult?.user?.email),
-      hasResidentProfile: Boolean(profile),
-      residentProfileFields: profile ? Object.keys(profile) : [],
-    });
     sendSuccess(res, {
       ...user,
       email: user.email || authResult?.user?.email || '',
@@ -1385,7 +1379,6 @@ router.post(
     let actionLinkError: unknown;
     if (!actionLink) {
       try {
-        console.info('[INVITATION LINK] type=magiclink result=attempt');
         const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
           type: 'magiclink',
           email: cleanEmail,
@@ -1398,7 +1391,6 @@ router.post(
         actionLink = linkData?.properties?.action_link || '';
         if (actionLink) {
           invitationLinkType = 'magiclink';
-          console.info('[INVITATION LINK] type=magiclink result=success');
         } else {
           actionLinkError = new Error('Supabase did not return an action link.');
           console.error(`[INVITATION LINK] type=magiclink result=error reason=${getInvitationErrorMessage(actionLinkError)}`);
@@ -1697,7 +1689,7 @@ router.post(
           );
           return;
         } else {
-          const tempPassword = 'Kb' + Math.random().toString(36).slice(-6) + 'A!1';
+          const tempPassword = createTemporaryPassword();
           const { data: createData, error: createErr } = await supabaseAdmin.auth.admin.createUser({
             email: cleanEmail,
             password: tempPassword,
@@ -1822,7 +1814,7 @@ router.post(
         );
         return;
       } else {
-        const tempPassword = 'Kb' + Math.random().toString(36).slice(-6) + 'A!1';
+        const tempPassword = createTemporaryPassword();
         const { data: createData, error: createErr } = await supabaseAdmin.auth.admin.createUser({
           email: cleanEmail,
           password: tempPassword,
@@ -1896,7 +1888,6 @@ router.post(
 
     let actionLinkError: unknown;
     if (!actionLink) {
-      console.info('[INVITATION LINK] type=magiclink result=attempt');
       try {
         const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
           type: 'magiclink',
@@ -1907,7 +1898,6 @@ router.post(
         actionLink = linkData?.properties?.action_link || '';
         if (actionLink) {
           invitationLinkType = 'magiclink';
-          console.info('[INVITATION LINK] type=magiclink result=success');
         } else {
           actionLinkError = new Error('Supabase did not return an action link.');
           console.error(`[INVITATION LINK] type=magiclink result=error reason=${getInvitationErrorMessage(actionLinkError)}`);
@@ -2257,7 +2247,7 @@ router.post(
           );
           return;
         } else {
-          const tempPassword = 'Kb' + Math.random().toString(36).slice(-6) + 'A!1';
+          const tempPassword = createTemporaryPassword();
           const { data: createData, error: createErr } = await supabaseAdmin.auth.admin.createUser({
             email: cleanSuccessorEmail,
             password: tempPassword,
@@ -2276,7 +2266,6 @@ router.post(
         }
 
         if (!successorLink) {
-          console.info('[INVITATION LINK] type=magiclink result=attempt');
           try {
             const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
               type: 'magiclink',
@@ -2287,7 +2276,6 @@ router.post(
             if (linkData?.properties?.action_link) {
               successorLink = linkData.properties.action_link;
               successorLinkType = 'magiclink';
-              console.info('[INVITATION LINK] type=magiclink result=success');
             } else {
               console.error('[INVITATION LINK] type=magiclink result=error reason=Supabase did not return an action link.');
             }
@@ -2390,12 +2378,10 @@ router.post(
 
     // 7. Response
     let emailDelivered = false;
-    console.log('[TRANSFER] Preparing to send emails...');
     const outgoingEmail = outgoing.email;
     const successorEmail = cleanSuccessorEmail;
 
     if (outgoingEmail) {
-      console.log('[TRANSFER] Sending demotion email to outgoing: ' + outgoingEmail);
       const outgoingHtml = '<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px; border: 1px solid #e2e8f0; border-radius: 12px;"><h1 style="color: #091d64; margin: 0 0 8px 0;">KABISIG</h1><p style="color: #64748b; font-size: 12px; margin: 0 0 24px 0;">Kabataang Bagong Sistema para sa Inklusibong Gobyerno</p><h2 style="color: #091d64;">Leadership Update</h2><p style="color: #334155; line-height: 1.6;">Your role as SK Chairperson has been successfully transferred.</p><p style="color: #334155; line-height: 1.6;">You have been demoted to <strong>Youth Constituent</strong> and your profile verification is pending re-approval by the incoming Chairperson.</p><div style="text-align: center; margin: 24px 0;"><a href="' + FRONTEND_URL + '" style="background-color: #091d64; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Log In to KABISIG</a></div><p style="color: #94a3b8; font-size: 11px;">If the button does not work, copy this link: ' + FRONTEND_URL + '</p></div>';
       try {
         await sendEmail(outgoingEmail, 'KABISIG Leadership Update', outgoingHtml);
@@ -2406,7 +2392,6 @@ router.post(
 
     if (successorEmail) {
       if (!successorSetupStateError) {
-        console.log('[TRANSFER] Sending appointment email to successor: ' + successorEmail);
         const successHtml = '<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px; border: 1px solid #e2e8f0; border-radius: 12px;"><h1 style="color: #091d64; margin: 0 0 8px 0;">KABISIG</h1><p style="color: #64748b; font-size: 12px; margin: 0 0 24px 0;">Kabataang Bagong Sistema para sa Inklusibong Gobyerno</p><h2 style="color: #091d64;">You are Invited to be SK Chairperson!</h2><p style="color: #334155; line-height: 1.6;">You have been appointed as the new SK Chairperson. Please click the button below to set up your account password and complete your profile.</p><div style="text-align: center; margin: 24px 0;"><a href="' + successorLink + '" style="background-color: #091d64; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Set Up Account</a></div><p style="color: #94a3b8; font-size: 11px;">If the button does not work, copy this link: <a href="' + successorLink + '">Open secure setup link</a></p></div>';
         try {
           await sendEmail(successorEmail, 'KABISIG Chairmanship Appointment', successHtml);

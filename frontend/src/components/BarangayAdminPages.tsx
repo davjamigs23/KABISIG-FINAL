@@ -1052,23 +1052,6 @@ export default function BarangayAdminPages({
     .sort((a, b) => b.programCount - a.programCount);
 
   const localProfiles = youthProfiles.filter(p => isMatchBarangay(p));
-  useEffect(() => {
-    if (process.env.NODE_ENV !== 'development') return;
-    const statusSummary = localProfiles.reduce<Record<string, number>>((summary, profile) => {
-      const status = String(profile.status || 'unknown').toLowerCase();
-      const verificationStatus = String(profile.verificationStatus || 'unknown').toLowerCase();
-      summary[`status:${status}`] = (summary[`status:${status}`] || 0) + 1;
-      summary[`verification:${verificationStatus}`] = (summary[`verification:${verificationStatus}`] || 0) + 1;
-      return summary;
-    }, {});
-    console.info('DIAGNOSTIC - Youth Profiles in UI:', {
-      received: youthProfiles.length,
-      tenantScoped: localProfiles.length,
-      filtered: filteredProfiles.length,
-      filterStatus,
-      statuses: statusSummary,
-    });
-  }, [youthProfiles, currentBarangay?.id, filterStatus, searchTerm, localProfiles.length, filteredProfiles.length]);
   // ===== Fiscal Year Filtered Arrays (PATCH 205) =====
   const _filterPrograms = (programs || []).filter((p: any) => {
     const _d = p.startDate || p.start_date || p.created_at;

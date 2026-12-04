@@ -469,7 +469,6 @@ const handleFeedbackResponse = async (req: Request, res: Response): Promise<void
     });
 
     // Notify the youth that their feedback was responded to
-    console.log('NOTIF DEBUG:', existing);
     if (existing?.user_id) {
       const { error: notifErr } = await supabaseAdmin.from('notifications').insert({
         user_id: existing.user_id,

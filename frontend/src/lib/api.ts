@@ -18,24 +18,9 @@ export interface AnnouncementPayload {
   };
 }
 
-// HARDCODED FOR PRODUCTION DEPLOYMENT
-const CONFIGURED_API_BASE_URL = 'https://kabisig-backend.vercel.app/api';
-
-function resolveApiBaseUrl(): string {
-  if (typeof window === 'undefined') return CONFIGURED_API_BASE_URL;
-
-  try {
-    const apiUrl = new URL(CONFIGURED_API_BASE_URL, window.location.origin);
-    const isLocalApiHost = apiUrl.hostname === 'localhost' || apiUrl.hostname === '127.0.0.1';
-    const isLocalPageHost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-    // Removed: do not override hostname
-    return apiUrl.toString().replace(/\/$/, '');
-  } catch {
-    return CONFIGURED_API_BASE_URL;
-  }
-}
-
-const API_BASE_URL = 'https://kabisig-backend.vercel.app/api';
+const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_URL || 'https://kabisig-backend.vercel.app/api'
+).replace(/\/+$/, '');
 
 export interface SystemNotification {
   id: string;
@@ -790,10 +775,8 @@ class KabisigApiClient {
     return await this.request<any>('/users/upload-avatar', { method: 'POST', body: JSON.stringify({ base64, mime_type }) });
   }
   async lookupUser(identifier: string): Promise<{ success: boolean; status?: number; data?: any; message?: string }> {
-    console.log('Sending search term:', identifier);
     const query = new URLSearchParams({ identifier });
     const endpoint = `/admin/users/lookup?${query.toString()}`;
-    console.log('Lookup user request URL:', `${API_BASE_URL}${endpoint}`);
     return this.request<any>(endpoint, { method: 'GET' });
   }
 

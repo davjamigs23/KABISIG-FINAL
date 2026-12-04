@@ -969,10 +969,6 @@ router.get(
       return;
     }
 
-    if (process.env.NODE_ENV !== 'production') {
-      console.info('DIAGNOSTIC - Fetching youth for tenant:', user.tenant_id, 'Role:', user.role);
-    }
-
     let query = supabaseAdmin
       .from('users')
       .select('*, resident_profile!resident_profile_user_id_fkey(*)')
@@ -989,18 +985,6 @@ router.get(
     const scopedUsers = canLoadAllTenants
       ? users || []
       : (users || []).filter((youth) => youth.tenant_id === tenantFilterId);
-    if (process.env.NODE_ENV !== 'production') {
-      const statusSummary = scopedUsers.reduce<Record<string, number>>((summary, youth) => {
-        const status = String(youth.status || 'unknown').toLowerCase();
-        const joinedProfile = youth.resident_profile;
-        const profile = Array.isArray(joinedProfile) ? joinedProfile[0] : joinedProfile;
-        const verificationStatus = String((profile as any)?.verification_status || 'unknown').toLowerCase();
-        summary[`user:${status}`] = (summary[`user:${status}`] || 0) + 1;
-        summary[`verification:${verificationStatus}`] = (summary[`verification:${verificationStatus}`] || 0) + 1;
-        return summary;
-      }, {});
-      console.info('DIAGNOSTIC - Youth query result:', scopedUsers.length, statusSummary, error?.code || null);
-    }
     if (error) {
       sendError(res, `Failed to load youth constituents: ${error.message}`, 500);
       return;
@@ -1716,7 +1700,6 @@ router.patch(
           : `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px; border: 1px solid #e2e8f0; border-radius: 12px;"><h1 style="color: #091d64; margin: 0 0 8px 0;">KABISIG</h1><p style="color: #64748b; font-size: 12px; margin: 0 0 24px 0;">Kabataang Bagong Sistema para sa Inklusibong Gobyerno</p><h2 style="color: #ef4444;">ID Rejected</h2><p style="color: #334155; line-height: 1.6;">Your uploaded ID was rejected by your SK Chairperson. Please log in to the KABISIG system and upload a clearer valid ID to verify your account.</p><div style="text-align: center; margin: 24px 0;"><a href="${process.env.FRONTEND_URL || 'http://localhost:3000'}" style="background-color: #091d64; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Log In to KABISIG</a></div></div>`;
 
         // Duplicate fetch removed. Using sendEmail helper above.
-        console.log(`[EMAIL] Sent ${status} notification to ${targetUser.email}`);
       }
     } catch (emailErr) {
       console.error('Failed to send verification status email:', emailErr);

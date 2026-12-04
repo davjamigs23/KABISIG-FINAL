@@ -406,7 +406,6 @@ export default function OfficialPages({
     let isMounted = true;
     const fetchCompliance = () => {
       kabisigApi.getComplianceRecords().then((res: any) => {
-        console.log("COMPLIANCE API RESPONSE:", res);
         if (!isMounted) return;
         const responseData = (res as any)?.data;
         const payload = responseData?.records || responseData?.auto_detected
@@ -2008,7 +2007,6 @@ export default function OfficialPages({
     const now = Date.now();
     const lastKey = `${scannedText.trim()}_${selectedProgIdRef.current}`;
     if (lastScanKeyRef.current === lastKey && now - lastScanTimeRef.current < 3000) {
-      console.log('[Scan dedupe] Ignoring duplicate scan within 3s');
       return;
     }
     lastScanKeyRef.current = lastKey;
@@ -2157,11 +2155,6 @@ export default function OfficialPages({
       (scannedDigitalYouthId && y.id === scannedDigitalYouthId) ||
       y.id === partId || y.id === scannedText || y.qrCode === scannedText
     );
-    console.log("=== SCAN DEBUG ===");
-    console.log("activeProgId:", activeProgId);
-    console.log("scannedUserId:", scannedUserId);
-    console.log("partId:", partId);
-    console.log("Available Regs:", selectedProgramRegistrations.map(r => ({ userId: r.userId, participantId: r.participantId, status: r.status, programId: r.programId })));
     // Cache-first lookup — instant if warm, waits on in-flight if racing
     let _allRegs: any[] = regCacheRef.current[activeProgId] || [];
     if (_allRegs.length === 0) {
@@ -2180,7 +2173,6 @@ export default function OfficialPages({
     for (const r of [...(selectedProgramRegistrations || []), ...(Array.isArray(registrations) ? registrations : [])]) {
       if (r && r.id && !_seen.has(String(r.id))) { _allRegs.push(r); _seen.add(String(r.id)); }
     }
-    console.log("=== SCAN CACHE ===", { activeProgId, cachedCount: _allRegs.length });
     const reg = _allRegs.find((r: any) => {
       const _rProg = String(r.programId || r.program_id || "");
       if (_rProg !== String(activeProgId)) return false;
@@ -2200,7 +2192,6 @@ export default function OfficialPages({
       const _statusOk = ["approved", "registered", "attended", "completed", "pending"].includes(_status);
       return _userMatch && _statusOk;
     });
-    console.log("=== SCAN MATCH RESULT ===", { found: !!reg, activeProgId, partId });
 
     // Widened lookup for display — includes any registration status and matches by user_id, participantId, or qrCode
     const regAny = selectedProgramRegistrations.find(r =>

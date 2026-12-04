@@ -12,8 +12,6 @@ export interface OfficialNameSource {
   position?: string | null;
 }
 
-const warnedMissingSexRoles = new Set<string>();
-
 export function formatOfficialName(user: OfficialNameSource | null | undefined): string;
 export function formatOfficialName(
   name: string | null | undefined,
@@ -64,13 +62,6 @@ export function formatOfficialName(
   const isAppointedOfficial = numericRoleId === 3
     && ['sk secretary', 'sk treasurer'].includes(officialPosition);
   if (isAppointedOfficial) {
-    if (!biologicalSex) {
-      const warningRole = officialPosition;
-      if (!warnedMissingSexRoles.has(warningRole)) {
-        console.warn(`Missing resident_profile.sex for ${warningRole}; defaulting display title to Mr.`);
-        warnedMissingSexRoles.add(warningRole);
-      }
-    }
     return `${biologicalSex === 'female' ? 'Ms.' : 'Mr.'} ${cleanName}`;
   }
 

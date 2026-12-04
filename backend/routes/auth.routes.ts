@@ -708,10 +708,8 @@ router.post('/register-youth', async (req: Request, res: Response): Promise<void
 
   // Send Registration Success Email
   try {
-    console.log('[REGISTRATION] Attempting to send email to', email);
     const emailHtml = '<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px; border: 1px solid #e2e8f0; border-radius: 12px;"><h1 style="color: #091d64; margin: 0 0 8px 0;">KABISIG</h1><p style="color: #64748b; font-size: 12px; margin: 0 0 24px 0;">Kabataang Bagong Sistema para sa Inklusibong Gobyerno</p><h2 style="color: #091d64;">Registration Received!</h2><p style="color: #334155; line-height: 1.6;">Your account has been successfully created. It is currently <strong>pending review</strong> by your Barangay SK Chairperson.</p><p style="color: #334155; line-height: 1.6;">You will receive another email once your account is approved. If you have any questions, please contact your local SK Council.</p><div style="text-align: center; margin: 24px 0;"><a href="' + (process.env.FRONTEND_URL || (process.env.FRONTEND_URL || 'http://localhost:3000')) + '" style="background-color: #091d64; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Visit KABISIG</a></div></div>';
     await sendEmail(email, 'KABISIG Registration Received', emailHtml);
-    console.log('[REGISTRATION] Email sent successfully');
   } catch (e) {
     console.error('[REGISTRATION] Failed to send email:', e);
   }

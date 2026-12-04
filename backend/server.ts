@@ -174,10 +174,6 @@ const server = http.createServer(
 );
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`=======================================================`);
-  console.log(`KABISIG Backend Server running on http://localhost:${PORT}`);
-  console.log(`Also reachable on LAN at http://192.168.254.110:${PORT}`);
-  console.log(`=======================================================`);
   startProgramReminderScheduler();
 });
 

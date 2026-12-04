@@ -80,7 +80,6 @@ export const LiveCameraScanner: React.FC<LiveCameraScannerProps> = ({
         scanner.clear();
       } catch (err: any) {
         // Suppress expected play/stop DOM interruption warnings during unmount or restart
-        console.debug('Camera stop cleanup:', err?.message || err);
       }
     }
     if (mountedRef.current) {
