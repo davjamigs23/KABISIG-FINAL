@@ -179,7 +179,7 @@ const EMPLOYMENT_STATUS_FILTER_OPTIONS = [
 
 const YOUTH_SECTOR_FILTER_ALIASES: Record<string, string[]> = {
   'in school youth': ['in school youth'],
-  'out of school youth': ['out of school youth'],
+  'out of school youth': ['out of school youth', 'out of school youth (osy)'],
   'working youth': ['working youth'],
   'youth with special needs / pwd': ['youth with special needs / pwd', 'youth with special needs', 'pwd'],
   'solo parent youth': ['solo parent youth', 'solo parent'],
@@ -196,15 +196,21 @@ function normalizeYouthFilterValue(value: unknown): string {
 
 function matchesYouthDirectoryFilter(youth: YouthProfile, category: string): boolean {
   const normalizedCategory = normalizeYouthFilterValue(category);
+  if (!normalizedCategory || normalizedCategory === 'all') return true;
   const extendedYouth = youth as YouthProfile & {
     employment_status?: string;
     youth_sector?: string;
     is_pwd?: boolean;
     is_solo_parent?: boolean;
+    scholar_status?: string;
   };
   const employmentStatus = normalizeYouthFilterValue(
     youth.employmentStatus || extendedYouth.employment_status || youth.employment
   );
+  const educationLevel = normalizeYouthFilterValue(youth.educationalLevel || youth.education);
+  if (['college', 'senior high', 'junior high', 'elementary', 'vocational'].includes(normalizedCategory)) {
+    return educationLevel.includes(normalizedCategory);
+  }
   const employmentOption = EMPLOYMENT_STATUS_FILTER_OPTIONS.find(
     (option) => normalizeYouthFilterValue(option.value) === normalizedCategory
   );
@@ -224,10 +230,9 @@ function matchesYouthDirectoryFilter(youth: YouthProfile, category: string): boo
   }
 
   if (normalizedCategory === 'registered voter') return youth.is_registered_voter === true;
-  if (normalizedCategory === 'scholar') return normalizeYouthFilterValue(youth.scholarStatus) === 'scholar';
-  if (normalizedCategory === 'non scholar') return normalizeYouthFilterValue(youth.scholarStatus) === 'non scholar';
-  if (normalizedCategory === 'college') return youth.educationalLevel === 'College';
-  if (normalizedCategory === 'high school') return youth.educationalLevel === 'High School';
+  const scholarStatus = normalizeYouthFilterValue(youth.scholarStatus || extendedYouth.scholar_status);
+  if (normalizedCategory === 'scholar') return scholarStatus === 'scholar' || scholarStatus === 'yes';
+  if (normalizedCategory === 'non scholar') return scholarStatus === 'non scholar' || scholarStatus === 'no';
   return youth.zone === category || youth.scholarStatus === category;
 }
 
@@ -334,7 +339,7 @@ export default function OfficialPages({
 
   // Global UI utilities state
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterCategory, setFilterCategory] = useState('All');
+  const [filterCategory, setFilterCategory] = useState('');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid');
   const [lightboxImg, setLightboxImg] = useState<string | null>(null);
   const [popupMsg, setPopupMsg] = useState<{ title: string; text: string; type: 'success' | 'error' } | null>(null);
@@ -2466,6 +2471,10 @@ export default function OfficialPages({
     const matchCat = matchesYouthDirectoryFilter(y, filterCategory);
     return matchSearch && matchCat;
   });
+  const censusYouth = localYouthProfiles.filter(y => {
+    const status = normalizeYouthFilterValue(y.status);
+    return (status === 'approved' || status === 'active') && y.is_age_out !== true;
+  });
   const lowEngagementYouth = engagementAnalytics
     ? detectLowEngagement(
       filteredYouth,
@@ -2603,7 +2612,7 @@ export default function OfficialPages({
                     onClick={() => { 
                       setActiveMenu(menu.id); 
                       setSearchTerm(''); 
-                      setFilterCategory('All'); 
+                      setFilterCategory('');
                       setIsMobileMenuOpen(false); 
                     }}
                     className={`w-full text-left px-4 py-3 rounded-xl text-xs font-bold flex items-center gap-3 ${isActive ? 'bg-[#091d64] text-white shadow-md' : 'text-slate-200 hover:bg-white/10'}`}
@@ -2645,7 +2654,7 @@ export default function OfficialPages({
               return (
                 <button
                   key={menu.id}
-                  onClick={() => { setActiveMenu(menu.id); setSearchTerm(''); setFilterCategory('All'); }}
+                  onClick={() => { setActiveMenu(menu.id); setSearchTerm(''); setFilterCategory(''); }}
                   className={`w-full text-left px-4 py-2.5 rounded-lg text-xs font-bold transition-all flex items-center gap-3 ${
                     isActive 
                       ? 'bg-[#eff6ff] text-[#091d64] shadow-xs' 
@@ -3405,17 +3414,17 @@ export default function OfficialPages({
                       <div className="p-3.5 rounded-xl border border-blue-100 bg-blue-50/30 text-center space-y-1">
                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">In-School Students</span>
                         <h4 className="text-xl font-black text-[#091d64]">
-                          {filteredYouth.filter(y => y.educationalLevel?.includes('College') || y.educationalLevel?.includes('High') || y.educationalLevel?.includes('Elementary') || y.school).length}
+                          {censusYouth.filter(y => matchesYouthDirectoryFilter(y, 'In-School Youth')).length}
                         </h4>
                         <span className="text-[9px] font-bold text-blue-700 bg-blue-100/60 px-1.5 py-0.2 rounded inline-block">
-                          {youthProfiles.length > 0 ? Math.round((filteredYouth.filter(y => y.educationalLevel?.includes('College') || y.educationalLevel?.includes('High') || y.educationalLevel?.includes('Elementary') || y.school).length / youthProfiles.length) * 100) : 0}% of Total
+                          {censusYouth.length > 0 ? Math.round((censusYouth.filter(y => matchesYouthDirectoryFilter(y, 'In-School Youth')).length / censusYouth.length) * 100) : 0}% of Total
                         </span>
                       </div>
 
                       <div className="p-3.5 rounded-xl border border-amber-100 bg-amber-50/30 text-center space-y-1">
                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Out-of-School Youth</span>
                         <h4 className="text-xl font-black text-amber-600">
-                          {filteredYouth.filter(y => y.employmentStatus === 'Unemployed' && !y.school).length}
+                          {censusYouth.filter(y => matchesYouthDirectoryFilter(y, 'Out-of-School Youth')).length}
                         </h4>
                         <span className="text-[9px] font-bold text-amber-700 bg-amber-100/60 px-1.5 py-0.2 rounded inline-block">Priority Outreach</span>
                       </div>
@@ -3423,7 +3432,7 @@ export default function OfficialPages({
                       <div className="p-3.5 rounded-xl border border-emerald-100 bg-emerald-50/30 text-center space-y-1">
                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Active Scholars</span>
                         <h4 className="text-xl font-black text-emerald-600">
-                          {filteredYouth.filter(y => y.scholarStatus === 'Scholar' || y.scholarStatus === 'Yes').length}
+                          {censusYouth.filter(y => matchesYouthDirectoryFilter(y, 'Scholar')).length}
                         </h4>
                         <span className="text-[9px] font-bold text-emerald-700 bg-emerald-100/60 px-1.5 py-0.2 rounded inline-block">Barangay Grantees</span>
                       </div>
@@ -3431,7 +3440,7 @@ export default function OfficialPages({
                       <div className="p-3.5 rounded-xl border border-indigo-100 bg-indigo-50/30 text-center space-y-1">
                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Employed Youth</span>
                         <h4 className="text-xl font-black text-indigo-600">
-                          {filteredYouth.filter(y => y.employmentStatus === 'Employed').length}
+                          {censusYouth.filter(y => matchesYouthDirectoryFilter(y, 'Employed')).length}
                         </h4>
                         <span className="text-[9px] font-bold text-indigo-700 bg-indigo-100/60 px-1.5 py-0.2 rounded inline-block">Labor Force</span>
                       </div>
@@ -3439,7 +3448,7 @@ export default function OfficialPages({
                       <div className="p-3.5 rounded-xl border border-purple-100 bg-purple-50/30 text-center space-y-1">
                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">PWD Youth</span>
                         <h4 className="text-xl font-black text-purple-600">
-                          {filteredYouth.filter(y => matchesYouthDirectoryFilter(y, 'Youth with Special Needs / PWD')).length}
+                          {censusYouth.filter(y => matchesYouthDirectoryFilter(y, 'Youth with Special Needs / PWD')).length}
                         </h4>
                         <span className="text-[9px] font-bold text-purple-700 bg-purple-100/60 px-1.5 py-0.2 rounded inline-block">Special Needs</span>
                       </div>
@@ -3447,7 +3456,7 @@ export default function OfficialPages({
                       <div className="p-3.5 rounded-xl border border-rose-100 bg-rose-50/30 text-center space-y-1">
                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Solo Parents</span>
                         <h4 className="text-xl font-black text-rose-600">
-                          {filteredYouth.filter(y => matchesYouthDirectoryFilter(y, 'Solo Parent Youth')).length}
+                          {censusYouth.filter(y => matchesYouthDirectoryFilter(y, 'Solo Parent Youth')).length}
                         </h4>
                         <span className="text-[9px] font-bold text-rose-700 bg-rose-100/60 px-1.5 py-0.2 rounded inline-block">Assistance Eligible</span>
                       </div>
@@ -6067,7 +6076,7 @@ export default function OfficialPages({
                   onChange={(e) => setFilterCategory(e.target.value)}
                   className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-600 focus:outline-none focus:ring-1 focus:ring-[#091d64]"
                 >
-                  <option value="All">All Demographic Filters</option>
+                  <option value="">All Demographic Filters</option>
                   <optgroup label="Scholarship"><option value="Scholar">Scholar</option><option value="Non-Scholar">Non-Scholar</option></optgroup>
                   <optgroup label="Educational Level"><option value="College">College</option><option value="Senior High">Senior High</option><option value="Junior High">Junior High</option><option value="Elementary">Elementary</option><option value="Vocational">Vocational</option></optgroup>
                   <optgroup label="Employment Status">
@@ -7919,7 +7928,7 @@ export default function OfficialPages({
               onClick={() => {
                 setActiveMenu(menu.id);
                 setSearchTerm('');
-                setFilterCategory('All');
+                setFilterCategory('');
                 setIsMobileMenuOpen(false);
               }}
               className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all cursor-pointer ${

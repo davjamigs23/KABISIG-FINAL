@@ -166,6 +166,7 @@ function AppContent() {
   const [authReady, setAuthReady] = useState(false);
   const [authProfileReady, setAuthProfileReady] = useState(false);
   const [pendingLoginMessage, setPendingLoginMessage] = useState<string | null>(null);
+  const [pendingYouthProfileAccess, setPendingYouthProfileAccess] = useState(false);
   const isChairpersonRole = Number(currentUser?.role_id) === 2;
   const officialSetupRequired = [2, 3].includes(Number(currentUser?.role_id))
     && currentUser?.setup_completed !== true;
@@ -612,6 +613,8 @@ function AppContent() {
               age: Number(user.age ?? meta.age) || 0,
               is_age_out: user.is_age_out === true,
               civilStatus: resident.civil_status || resident.marital_status || meta.civilStatus || '',
+              isPwd: resident.is_pwd === true,
+              isSoloParent: resident.is_solo_parent === true,
               address: resident.address || meta.address || '',
               zone: resident.zone || meta.zone || '',
               mobile: user.phone || meta.mobile || '',
@@ -1133,6 +1136,7 @@ function AppContent() {
   // --- AUTH CALLBACKS ---
   const handleLogin = (role: UserRole | 'Viewer', tenantId: string, emailOrName?: string, userObj?: any) => {
     navigatingToSignInRef.current = false;
+    setPendingYouthProfileAccess(false);
     const roleId = Number(userObj?.role_id);
     const roleFromId: UserRole | null = roleId === 1
       ? 'Super Admin'
@@ -1225,6 +1229,8 @@ function AppContent() {
           birthdate: resident.birthdate || meta.birthdate || matchedProfile?.birthdate || '',
           age: Number(meta.age ?? matchedProfile?.age) || 0,
           civilStatus: resident.civil_status || resident.marital_status || meta.civilStatus || matchedProfile?.civilStatus || '',
+          isPwd: resident.is_pwd === true || matchedProfile?.isPwd === true,
+          isSoloParent: resident.is_solo_parent === true || matchedProfile?.isSoloParent === true,
           address: resident.address || meta.address || matchedProfile?.address || '',
           zone: resident.zone || meta.zone || matchedProfile?.zone || '',
           mobile: userObj.phone || meta.mobile || matchedProfile?.mobile || '',
@@ -1280,6 +1286,7 @@ function AppContent() {
     kabisigApi.logout();
     queryClient.clear();
     navigatingToSignInRef.current = false;
+    setPendingYouthProfileAccess(false);
     setCurrentRole(null);
     setCurrentTenant(null);
     setCurrentYouth(null);
@@ -1904,7 +1911,7 @@ function AppContent() {
       )}
 
       {/* 5. YOUTH CONSTITUENT PANELS */}
-      {!officialSetupRequired && isYouthApprovalPending && (
+      {!officialSetupRequired && isYouthApprovalPending && !pendingYouthProfileAccess && (
         <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
           <section className="w-full max-w-lg rounded-2xl border border-amber-200 bg-white p-8 text-center shadow-lg">
             <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-amber-100 text-amber-700">
@@ -1912,19 +1919,26 @@ function AppContent() {
             </div>
             <h1 className="text-2xl font-black text-[#091d64]">Account Pending Approval</h1>
             <p className="mt-3 text-sm leading-6 text-slate-600">
-              Your Youth Constituent account is being reviewed. Please wait for your Barangay Chairperson to approve your account before accessing the dashboard.
+              Your Youth Constituent account is being reviewed. You can complete your profile and submit a valid ID while your Barangay Chairperson reviews your account.
             </p>
             <button
               type="button"
-              onClick={handleLogout}
+              onClick={() => setPendingYouthProfileAccess(true)}
               className="mt-6 rounded-lg bg-[#091d64] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-blue-900"
+            >
+              Upload Valid ID / Complete Profile
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="mt-3 block w-full rounded-lg border border-slate-200 px-5 py-2.5 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-50"
             >
               Sign Out
             </button>
           </section>
         </main>
       )}
-      {!officialSetupRequired && !isYouthApprovalPending && currentRole === 'Youth Constituent' && currentYouth && (
+      {!officialSetupRequired && (!isYouthApprovalPending || pendingYouthProfileAccess) && currentRole === 'Youth Constituent' && currentYouth && (
         <YouthPages 
           notifications={notifications}
           currentYouth={currentYouth}

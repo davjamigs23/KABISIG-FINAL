@@ -157,7 +157,12 @@ export default function YouthPages({
   const [lightboxImg, setLightboxImg] = useState<string | null>(null);
   const [activeMenu, setActiveMenu] = useState<
     'dashboard' | 'programs' | 'registrations' | 'feedback' | 'profile' | 'resolutions' | 'announcements' | 'settings'
-   | 'directory' | 'directory'>('dashboard');
+   | 'directory' | 'directory'>(
+     String(currentYouth.status || '').toLowerCase() === 'pending'
+       || String(currentYouth.verificationStatus || (currentYouth as any).verification_status || 'pending').toLowerCase() !== 'verified'
+       ? 'profile'
+       : 'dashboard'
+   );
   const [myEngagementMetrics, setMyEngagementMetrics] = useState<{
     attendance_count: number;
     active_program_count: number;
@@ -281,6 +286,10 @@ export default function YouthPages({
   const isRejected = currentVerifStatus === 'rejected';
   const isAccountPending = String(currentYouth.status || '').toLowerCase() === 'pending';
   const isVerificationPending = currentVerifStatus !== 'verified';
+  const isPendingProfileOnly = isAccountPending || isVerificationPending;
+  useEffect(() => {
+    if (isPendingProfileOnly) setActiveMenu('profile');
+  }, [currentYouth.id, isPendingProfileOnly]);
   const [showVerifyModal, setShowVerifyModal] = useState(false);
   const [idType, setIdType] = useState('PhilSys National ID');
   const [idNumber, setIdNumber] = useState('');
@@ -1139,19 +1148,19 @@ export default function YouthPages({
               <div className="text-[10px] font-black text-slate-300 uppercase tracking-wider mb-2">
                 Youth Constituent Desk
               </div>
-              <button onClick={() => { setActiveMenu('dashboard'); setIsMobileMenuOpen(false); }} className={`w-full text-left px-4 py-3 rounded-xl text-xs font-bold flex items-center gap-3 ${activeMenu === 'dashboard' ? 'bg-[#091d64] text-white shadow-md' : 'text-slate-200 hover:bg-white/10'}`}>
+              <button disabled={isPendingProfileOnly} onClick={() => { setActiveMenu('dashboard'); setIsMobileMenuOpen(false); }} className={`w-full text-left px-4 py-3 rounded-xl text-xs font-bold flex items-center gap-3 disabled:cursor-not-allowed disabled:opacity-50 ${activeMenu === 'dashboard' ? 'bg-[#091d64] text-white shadow-md' : 'text-slate-200 hover:bg-white/10'}`}>
                 <LayoutDashboard className="w-4.5 h-4.5 text-amber-400" />
                 Dashboard
               </button>
-              <button onClick={() => { setActiveMenu('directory'); setIsMobileMenuOpen(false); }} className={`w-full text-left px-4 py-3 rounded-xl text-xs font-bold flex items-center gap-3 ${activeMenu === 'directory' ? 'bg-[#091d64] text-white shadow-md' : 'text-slate-200 hover:bg-white/10'}`}>
+              <button disabled={isPendingProfileOnly} onClick={() => { setActiveMenu('directory'); setIsMobileMenuOpen(false); }} className={`w-full text-left px-4 py-3 rounded-xl text-xs font-bold flex items-center gap-3 disabled:cursor-not-allowed disabled:opacity-50 ${activeMenu === 'directory' ? 'bg-[#091d64] text-white shadow-md' : 'text-slate-200 hover:bg-white/10'}`}>
                 <Users className="w-4.5 h-4.5 text-amber-400" />
                 Youth Roster
               </button>
-              <button onClick={() => { setActiveMenu('programs'); setIsMobileMenuOpen(false); }} className={`w-full text-left px-4 py-3 rounded-xl text-xs font-bold flex items-center gap-3 ${activeMenu === 'programs' || activeMenu === 'registrations' ? 'bg-[#091d64] text-white shadow-md' : 'text-slate-200 hover:bg-white/10'}`}>
+              <button disabled={isPendingProfileOnly} onClick={() => { setActiveMenu('programs'); setIsMobileMenuOpen(false); }} className={`w-full text-left px-4 py-3 rounded-xl text-xs font-bold flex items-center gap-3 disabled:cursor-not-allowed disabled:opacity-50 ${activeMenu === 'programs' || activeMenu === 'registrations' ? 'bg-[#091d64] text-white shadow-md' : 'text-slate-200 hover:bg-white/10'}`}>
                 <ClipboardList className="w-4.5 h-4.5 text-amber-400" />
                 Programs & Activities
               </button>
-              <button onClick={() => { setActiveMenu('feedback'); setIsMobileMenuOpen(false); }} className={`w-full text-left px-4 py-3 rounded-xl text-xs font-bold flex items-center gap-3 ${activeMenu === 'feedback' || activeMenu === 'resolutions' ? 'bg-[#091d64] text-white shadow-md': 'text-slate-200 hover:bg-white/10'}`}>
+              <button disabled={isPendingProfileOnly} onClick={() => { setActiveMenu('feedback'); setIsMobileMenuOpen(false); }} className={`w-full text-left px-4 py-3 rounded-xl text-xs font-bold flex items-center gap-3 disabled:cursor-not-allowed disabled:opacity-50 ${activeMenu === 'feedback' || activeMenu === 'resolutions' ? 'bg-[#091d64] text-white shadow-md': 'text-slate-200 hover:bg-white/10'}`}>
                 <HeartHandshake className="w-4.5 h-4.5 text-amber-400" />
                 Boses ng Kabataan
               </button>
@@ -1183,19 +1192,19 @@ export default function YouthPages({
           </div>
           {/* Navigation Links matching Section 2.1 Youth Constituent */}
                     <nav className="p-4 space-y-1 flex-1">
-            <button onClick={() => setActiveMenu('dashboard')} className={`w-full text-left px-4 py-2.5 rounded-lg text-xs font-bold transition-all flex items-center gap-3 ${activeMenu === 'dashboard' ? 'bg-[#eff6ff] text-[#091d64] shadow-xs' : 'text-slate-600 hover:bg-slate-50 hover:text-[#091d64]'}`}>
+            <button disabled={isPendingProfileOnly} onClick={() => setActiveMenu('dashboard')} className={`w-full text-left px-4 py-2.5 rounded-lg text-xs font-bold transition-all flex items-center gap-3 disabled:cursor-not-allowed disabled:opacity-50 ${activeMenu === 'dashboard' ? 'bg-[#eff6ff] text-[#091d64] shadow-xs' : 'text-slate-600 hover:bg-slate-50 hover:text-[#091d64]'}`}>
               <LayoutDashboard className={`w-4.5 h-4.5 ${activeMenu === 'dashboard' ? 'text-[#091d64]' : 'text-slate-400'}`} />
               Dashboard
             </button>
-            <button onClick={() => setActiveMenu('directory')} className={`w-full text-left px-4 py-2.5 rounded-lg text-xs font-bold transition-all flex items-center gap-3 ${activeMenu === 'directory' ? 'bg-[#eff6ff] text-[#091d64] shadow-xs' : 'text-slate-600 hover:bg-slate-50 hover:text-[#091d64]'}`}>
+            <button disabled={isPendingProfileOnly} onClick={() => setActiveMenu('directory')} className={`w-full text-left px-4 py-2.5 rounded-lg text-xs font-bold transition-all flex items-center gap-3 disabled:cursor-not-allowed disabled:opacity-50 ${activeMenu === 'directory' ? 'bg-[#eff6ff] text-[#091d64] shadow-xs' : 'text-slate-600 hover:bg-slate-50 hover:text-[#091d64]'}`}>
               <Users className={`w-4.5 h-4.5 ${activeMenu === 'directory' ? 'text-[#091d64]' : 'text-slate-400'}`} />
               Youth Roster
             </button>
-            <button onClick={() => setActiveMenu('programs')} className={`w-full text-left px-4 py-2.5 rounded-lg text-xs font-bold transition-all flex items-center gap-3 ${activeMenu === 'programs' || activeMenu === 'registrations' ? 'bg-[#eff6ff] text-[#091d64] shadow-xs' : 'text-slate-600 hover:bg-slate-50 hover:text-[#091d64]'}`}>
+            <button disabled={isPendingProfileOnly} onClick={() => setActiveMenu('programs')} className={`w-full text-left px-4 py-2.5 rounded-lg text-xs font-bold transition-all flex items-center gap-3 disabled:cursor-not-allowed disabled:opacity-50 ${activeMenu === 'programs' || activeMenu === 'registrations' ? 'bg-[#eff6ff] text-[#091d64] shadow-xs' : 'text-slate-600 hover:bg-slate-50 hover:text-[#091d64]'}`}>
               <ClipboardList className={`w-4.5 h-4.5 ${activeMenu === 'programs' || activeMenu === 'registrations' ? 'text-[#091d64]' : 'text-slate-400'}`} />
               Programs & Activities
             </button>
-            <button onClick={() => setActiveMenu('feedback')} className={`w-full text-left px-4 py-2.5 rounded-lg text-xs font-bold transition-all flex items-center gap-3 ${activeMenu === 'feedback' || activeMenu === 'resolutions' ? 'bg-[#eff6ff] text-[#091d64] shadow-xs' : 'text-slate-600 hover:bg-slate-50 hover:text-[#091d64]'}`}>
+            <button disabled={isPendingProfileOnly} onClick={() => setActiveMenu('feedback')} className={`w-full text-left px-4 py-2.5 rounded-lg text-xs font-bold transition-all flex items-center gap-3 disabled:cursor-not-allowed disabled:opacity-50 ${activeMenu === 'feedback' || activeMenu === 'resolutions' ? 'bg-[#eff6ff] text-[#091d64] shadow-xs' : 'text-slate-600 hover:bg-slate-50 hover:text-[#091d64]'}`}>
               <HeartHandshake className={`w-4.5 h-4.5 ${activeMenu === 'feedback' || activeMenu === 'resolutions' ? 'text-[#091d64]' : 'text-slate-400'}`} />
               Boses ng Kabataan
             </button>
@@ -2702,7 +2711,7 @@ export default function YouthPages({
                       )}
                     </div>
                   )}
-                  {!verificationLoading && (verificationStatus?.is_demoted_chair && (!verificationStatus || verificationStatus.verification_status !== 'verified')) && (
+                  {!verificationLoading && (isDemotedChair || currentYouth.is_demoted === true || isAccountPending) && currentVerifStatus !== 'verified' && (
                     <>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
@@ -3077,6 +3086,7 @@ export default function YouthPages({
       {/* MOBILE BOTTOM NAVIGATION BAR */}
       <div className="lg:hidden fixed bottom-0 left-0 right-0 h-16 bg-white/95 backdrop-blur-md border-t border-slate-200/80 px-2 py-1.5 flex justify-around items-center z-40 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
         <button
+          disabled={isPendingProfileOnly}
           onClick={() => setActiveMenu('dashboard')}
           className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-all cursor-pointer ${
             activeMenu === 'dashboard' ? 'text-[#091d64] font-extrabold bg-blue-50/80' : 'text-slate-400 font-medium hover:text-slate-600'
@@ -3086,7 +3096,7 @@ export default function YouthPages({
           <span className="text-[10px] mt-0.5 tracking-tight font-sans">Home</span>
         </button>
         <button
-              disabled={isVerificationPending}
+              disabled={isPendingProfileOnly}
               onClick={() => setActiveMenu('programs')}
           className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-all cursor-pointer ${
             isVerificationPending ? 'opacity-50 cursor-not-allowed' : activeMenu === 'programs' || activeMenu === 'registrations' ? 'text-[#091d64] font-extrabold bg-blue-50/80' : 'text-slate-400 font-medium hover:text-slate-600'
@@ -3096,7 +3106,7 @@ export default function YouthPages({
           <span className="text-[10px] mt-0.5 tracking-tight font-sans">Programs</span>
         </button>
         <button
-              disabled={isVerificationPending} onClick={() => setActiveMenu('directory')}
+              disabled={isPendingProfileOnly} onClick={() => setActiveMenu('directory')}
           className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-all cursor-pointer ${
             isVerificationPending ? 'opacity-50 cursor-not-allowed' : activeMenu === 'directory' ? 'text-[#091d64] font-extrabold bg-blue-50/80' : 'text-slate-400 font-medium hover:text-slate-600'
           }`}
@@ -3105,7 +3115,7 @@ export default function YouthPages({
           <span className="text-[10px] mt-0.5 tracking-tight font-sans">Roster</span>
         </button>
         <button
-              disabled={isVerificationPending} onClick={() => setActiveMenu('feedback')}
+              disabled={isPendingProfileOnly} onClick={() => setActiveMenu('feedback')}
           className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-all cursor-pointer ${
             isVerificationPending ? 'opacity-50 cursor-not-allowed' : activeMenu === 'feedback' || activeMenu === 'resolutions' ? 'text-[#091d64] font-extrabold bg-blue-50/80' : 'text-slate-400 font-medium hover:text-slate-600'
           }`}
@@ -3114,7 +3124,7 @@ export default function YouthPages({
           <span className="text-[10px] mt-0.5 tracking-tight font-sans">Civic Desk</span>
         </button>
         <button
-              disabled={isVerificationPending} onClick={() => setActiveMenu('profile')}
+              onClick={() => setActiveMenu('profile')}
           className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-all cursor-pointer ${
             activeMenu === 'profile' ? 'text-[#091d64] font-extrabold bg-blue-50/80' : 'text-slate-400 font-medium hover:text-slate-600'
           }`}

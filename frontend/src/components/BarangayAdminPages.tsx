@@ -2627,7 +2627,8 @@ return (
                 </div>
               </div>
 
-                <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 p-3">
+                {selectedPendingYouthIds.length > 0 && (
+                  <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 p-3">
                   <span className="mr-auto text-xs font-bold text-[#091d64]">
                     {selectedPendingYouthIds.length} youth selected
                   </span>
@@ -2647,7 +2648,8 @@ return (
                   >
                     Reject Selected
                   </button>
-                </div>
+                  </div>
+                )}
 
                 <div className="border border-slate-100 rounded-lg overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
                   <table className="w-full table-fixed text-left text-xs text-slate-600 min-w-[800px] md:min-w-0">
