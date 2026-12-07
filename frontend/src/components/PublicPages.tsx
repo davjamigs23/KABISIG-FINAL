@@ -343,6 +343,22 @@ export default function PublicPages({
         status: res.user?.status ?? currentUser.status,
       };
       const loginRoleId = Number(res.user?.role_id ?? dbUser.role_id);
+      const residentProfile = Array.isArray(dbUser.resident_profile)
+        ? dbUser.resident_profile[0]
+        : dbUser.resident_profile;
+      const youthVerificationStatus = residentProfile?.verification_status;
+      if (
+        loginRoleId === 4
+        && (
+          String(dbUser.status || '').toLowerCase() === 'pending'
+          || String(youthVerificationStatus || '').toLowerCase() === 'pending'
+        )
+      ) {
+        await kabisigApi.logout();
+        setLoginError('Your account is pending approval. Please wait for your Barangay Chairperson to verify your account before logging in.');
+        setIsLoggingIn(false);
+        return;
+      }
       const finalRole = loginRoleId === 4 ? 'Youth Constituent' : resolveUserRole(dbUser);
       if (!finalRole) {
         kabisigApi.logout();

@@ -74,7 +74,6 @@ import kabisigApi, { getFirstValidationError } from '../lib/api';
 import PopupDialog, { PopupMessage } from './PopupDialog';
 interface YouthPagesProps {
   currentYouth: YouthProfile;
-  approvalPending?: boolean;
   programs: Program[];
   registrations: Registration[];
   feedback: FeedbackRecord[];
@@ -126,7 +125,6 @@ type ProgramParticipant = {
 
 export default function YouthPages({
   currentYouth,
-  approvalPending = false,
   programs,
   registrations,
   feedback,
@@ -160,8 +158,7 @@ export default function YouthPages({
   const [activeMenu, setActiveMenu] = useState<
     'dashboard' | 'programs' | 'registrations' | 'feedback' | 'profile' | 'resolutions' | 'announcements' | 'settings'
    | 'directory' | 'directory'>(
-     approvalPending
-       || String(currentYouth.status || '').toLowerCase() === 'pending'
+     String(currentYouth.status || '').toLowerCase() === 'pending'
        || String(currentYouth.verificationStatus || (currentYouth as any).verification_status || 'pending').toLowerCase() !== 'verified'
        ? 'profile'
        : 'dashboard'
@@ -172,12 +169,6 @@ export default function YouthPages({
   } | null>(null);
   const [myEngagementMetricsLoaded, setMyEngagementMetricsLoaded] = useState(false);
   useEffect(() => {
-    if (approvalPending) {
-      setMyEngagementMetrics(null);
-      setMyEngagementMetricsLoaded(true);
-      return;
-    }
-
     let isMounted = true;
     const refreshEngagementMetrics = async () => {
       try {
@@ -197,9 +188,9 @@ export default function YouthPages({
       isMounted = false;
       window.clearInterval(intervalId);
     };
-  }, [approvalPending, currentYouth.id]);
+  }, [currentYouth.id]);
   useEffect(() => {
-    if (approvalPending || activeMenu !== 'directory') return;
+    if (activeMenu !== 'directory') return;
 
     let isMounted = true;
     setIsLoadingYouthRoster(true);
@@ -224,7 +215,7 @@ export default function YouthPages({
     return () => {
       isMounted = false;
     };
-  }, [activeMenu, approvalPending, currentYouth.id]);
+  }, [activeMenu, currentYouth.id]);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [popupMsg, setPopupMsg] = useState<{ title: string; text: string; type: 'success' | 'error' } | null>(null);
   const hasReactivationNotice = String(currentYouth?.status || '').toLowerCase() === 'approved'
@@ -286,9 +277,9 @@ export default function YouthPages({
     return () => clearInterval(interval);
   }, []);
       const currentVerifStatus = (verificationStatus?.verification_status || currentYouth.verificationStatus || (currentYouth as any).verification_status || 'pending').toLowerCase();
-  const isAccountPending = approvalPending || String(currentYouth.status || '').toLowerCase() === 'pending';
+  const isAccountPending = String(currentYouth.status || '').toLowerCase() === 'pending';
   const isVerificationPending = currentVerifStatus !== 'verified';
-  const isPendingProfileOnly = approvalPending || isAccountPending || isVerificationPending;
+  const isPendingProfileOnly = isAccountPending || isVerificationPending;
   const isVerified = String(currentYouth.status || '').toLowerCase() === 'approved'
     || currentVerifStatus === 'verified';
   const isInDemotionCompletion = (currentYouth as any).is_demoted === true && (currentYouth as any).has_edited_profile !== true;

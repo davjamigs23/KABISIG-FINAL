@@ -166,21 +166,9 @@ function AppContent() {
   const [authReady, setAuthReady] = useState(false);
   const [authProfileReady, setAuthProfileReady] = useState(false);
   const [pendingLoginMessage, setPendingLoginMessage] = useState<string | null>(null);
-  const [pendingYouthProfileAccess, setPendingYouthProfileAccess] = useState(false);
   const isChairpersonRole = Number(currentUser?.role_id) === 2;
   const officialSetupRequired = [2, 3].includes(Number(currentUser?.role_id))
     && currentUser?.setup_completed !== true;
-  const residentVerificationStatus = Array.isArray(currentUser?.resident_profile)
-    ? currentUser.resident_profile[0]?.verification_status
-    : currentUser?.resident_profile?.verification_status;
-  const youthVerificationStatus = currentYouth?.verificationStatus
-    || (currentYouth as (YouthProfile & { verification_status?: string }) | null)?.verification_status
-    || residentVerificationStatus;
-  const isYouthApprovalPending = Number(currentUser?.role_id) === 4 && (
-    String(currentUser?.status || '').toLowerCase() === 'pending'
-    || String(currentYouth?.status || '').toLowerCase() === 'pending'
-    || String(youthVerificationStatus || '').toLowerCase() === 'pending'
-  );
   const chairpersonSetupRequired = isChairpersonRole && officialSetupRequired;
   const realtimeTenantIds = Number(currentUser?.role_id) === 1
     ? tenants.map(tenant => tenant.id)
@@ -295,6 +283,26 @@ function AppContent() {
           setPendingLoginMessage('Your account role has changed. Please sign in again.');
           setPublicView('login');
           return;
+        }
+        if (Number(profile.role_id) === 4) {
+          const residentProfile = Array.isArray(profile.resident_profile)
+            ? profile.resident_profile[0]
+            : profile.resident_profile;
+          if (
+            String(profile.status || '').toLowerCase() === 'pending'
+            || String(residentProfile?.verification_status || '').toLowerCase() === 'pending'
+          ) {
+            kabisigApi.logout();
+            queryClient.clear();
+            setCurrentUser(null);
+            setCurrentRole(null);
+            setCurrentTenant(null);
+            setCurrentYouth(null);
+            setCurrentEmail('');
+            setPendingLoginMessage('Your account is pending approval. Please wait for your Barangay Chairperson to verify your account before logging in.');
+            setPublicView('login');
+            return;
+          }
         }
         setCurrentUser(profile);
         const verificationStatus = profile.resident_profile?.verification_status;
@@ -522,6 +530,28 @@ function AppContent() {
         {
           const isYouthConstituent = Number(user.role_id) === 4;
           const restoredRole = isYouthConstituent ? 'Youth Constituent' : resolveUserRole(user);
+          const residentProfile = Array.isArray(user.resident_profile)
+            ? user.resident_profile[0]
+            : user.resident_profile;
+          if (
+            isYouthConstituent
+            && (
+              String(user.status || '').toLowerCase() === 'pending'
+              || String(residentProfile?.verification_status || '').toLowerCase() === 'pending'
+            )
+          ) {
+            kabisigApi.logout();
+            queryClient.clear();
+            setCurrentUser(null);
+            setCurrentRole(null);
+            setCurrentTenant(null);
+            setCurrentYouth(null);
+            setCurrentEmail('');
+            setPendingLoginMessage('Your account is pending approval. Please wait for your Barangay Chairperson to verify your account before logging in.');
+            setPublicView('login');
+            setAuthReady(true);
+            return;
+          }
           if (
             String(user.status || '').toLowerCase() === 'pending'
             && !isYouthConstituent
@@ -1155,7 +1185,6 @@ function AppContent() {
   // --- AUTH CALLBACKS ---
   const handleLogin = (role: UserRole | 'Viewer', tenantId: string, emailOrName?: string, userObj?: any) => {
     navigatingToSignInRef.current = false;
-    setPendingYouthProfileAccess(false);
     const roleId = Number(userObj?.role_id);
     const roleFromId: UserRole | null = roleId === 1
       ? 'Super Admin'
@@ -1305,7 +1334,6 @@ function AppContent() {
     kabisigApi.logout();
     queryClient.clear();
     navigatingToSignInRef.current = false;
-    setPendingYouthProfileAccess(false);
     setCurrentRole(null);
     setCurrentTenant(null);
     setCurrentYouth(null);
@@ -1930,36 +1958,8 @@ function AppContent() {
       )}
 
       {/* 5. YOUTH CONSTITUENT PANELS */}
-      {!officialSetupRequired && isYouthApprovalPending && !pendingYouthProfileAccess && (
-        <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
-          <section className="w-full max-w-lg rounded-2xl border border-amber-200 bg-white p-8 text-center shadow-lg">
-            <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-              <Clock className="h-8 w-8" aria-hidden="true" />
-            </div>
-            <h1 className="text-2xl font-black text-[#091d64]">Account Pending Approval</h1>
-            <p className="mt-3 text-sm leading-6 text-slate-600">
-              Your Youth Constituent account is being reviewed. You can complete your profile and submit a valid ID while your Barangay Chairperson reviews your account.
-            </p>
-            <button
-              type="button"
-              onClick={() => setPendingYouthProfileAccess(true)}
-              className="mt-6 rounded-lg bg-[#091d64] px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-blue-900"
-            >
-              Upload Valid ID / Complete Profile
-            </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="mt-3 block w-full rounded-lg border border-slate-200 px-5 py-2.5 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-50"
-            >
-              Sign Out
-            </button>
-          </section>
-        </main>
-      )}
-      {!officialSetupRequired && (!isYouthApprovalPending || pendingYouthProfileAccess) && currentRole === 'Youth Constituent' && currentYouth && (
+      {!officialSetupRequired && currentRole === 'Youth Constituent' && currentYouth && (
         <YouthPages 
-          approvalPending={isYouthApprovalPending}
           notifications={notifications}
           currentYouth={currentYouth}
           currentTenant={tenants.find(tenant => tenant.id === currentYouth.barangayId) || currentTenant}

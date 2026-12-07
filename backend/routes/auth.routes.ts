@@ -996,6 +996,25 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
     return;
   }
 
+  if (Number(publicUser.role_id) === 4) {
+    const { data: youthProfile } = await supabaseAdmin
+      .from('resident_profile')
+      .select('verification_status')
+      .eq('user_id', publicUser.id)
+      .maybeSingle();
+    const youthPending = String(publicUser.status || '').toLowerCase() === 'pending'
+      || String(youthProfile?.verification_status || '').toLowerCase() === 'pending';
+    if (youthPending) {
+      await supabase.auth.admin.signOut(data.session.access_token);
+      sendError(
+        res,
+        'Your account is pending approval. Please wait for your Barangay Chairperson to verify your account before logging in.',
+        403
+      );
+      return;
+    }
+  }
+
   if (publicUser.status === 'suspended') {
     sendError(res, `Your account is suspended. Reason: ${publicUser.suspension_reason || 'Violation of guidelines'}. Please contact the SK Chairperson to appeal.`, 403);
     return;
