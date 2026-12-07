@@ -56,7 +56,7 @@ router.get('/expenses', async (_req: Request, res: Response): Promise<void> => {
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabaseAdmin
       .from('expense')
-      .select('id, tenant_id, budget_id, program_id, gross_amount, tax_type, tax_rate, tax_amount, net_amount, expense_date, status')
+      .select('id, tenant_id, budget_id, program_id, title, gross_amount, tax_type, tax_rate, tax_amount, net_amount, expense_date, status')
       .eq('status', 'approved')
       .order('expense_date', { ascending: false })
       .order('id', { ascending: true })
@@ -151,7 +151,7 @@ router.get('/expenses', async (_req: Request, res: Response): Promise<void> => {
       program_title: program?.title || null,
       aip_reference: program?.aip_reference || null,
       barangay_name: tenantId ? barangayNames.get(tenantId) || null : null,
-      payee_name: 'Not disclosed',
+      payee_name: typeof expense.title === 'string' ? expense.title.trim() : null,
     };
   });
   sendSuccess(res, publicExpenses, 'Public expenses retrieved.');

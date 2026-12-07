@@ -1,120 +1,129 @@
-# KABISIG Deployment Guide
+# KABISIG
 
-KABISIG is a multi-tenant web system for youth profiling, SK programs, financial transparency, community engagement, and public information. This guide covers local setup, Supabase database initialization, and production deployment to Vercel.
+KABISIG is a web-based information system for Sangguniang Kabataan (SK) governance. It provides youth registration and profiling, program and attendance management, financial reporting, community engagement, administrative dashboards, and a public transparency portal.
+
+## Technology
+
+- **Frontend:** Next.js 15, React 19, TypeScript, Tailwind CSS 4, Recharts, D3, and lucide-react.
+- **Backend:** Express 5 and TypeScript, with Zod validation.
+- **Data and identity:** Supabase PostgreSQL, Auth, Row Level Security (RLS), and Storage.
+- **Email:** Brevo API.
+- **Deployment:** Vercel.
+
+## Repository layout
+
+```text
+frontend/
+  app/                 Next.js app entry points
+  pages/               Next.js pages
+  public/              Static assets
+  src/
+    components/        Role dashboards and shared UI
+    hooks/             Realtime and tenant hooks
+    lib/               API client and utilities
+    App.tsx             Main application and role routing
+    types.ts            Shared frontend types
+  .env.example
+  package.json
+
+backend/
+  middleware/          Authentication and role guards
+  routes/              Express API route modules
+  services/            Supabase and application services
+  supabase/migrations/ SQL schema, functions, policies, and updates
+  types/
+  utils/
+  server.ts             Express entry point
+  vercel.json           Vercel function routing
+  .env.example
+  package.json
+
+clean-database.sql      Destructive database reset script; not a normal migration
+SECURITY-REVIEW.md      Source-based security implementation review
+```
 
 ## Prerequisites
 
 - Node.js 20 LTS or later and npm
-- A Supabase project with access to its SQL Editor and API settings
-- A Vercel account and the Vercel CLI (`npm install --global vercel`)
-- Optional: a Brevo account for email delivery and Meta/Facebook app credentials for page integration
+- A Supabase project
+- Vercel account/CLI for deployment
+- Optional Brevo and Facebook Page integration credentials
 
-## Install dependencies
+## Local setup
 
-Install the frontend and backend dependencies separately:
+Run commands from the repository root unless noted.
 
-```powershell
-Set-Location frontend
-npm install
+### 1. Configure environment variables
 
-Set-Location ..\backend
-npm install
-```
-
-## Environment variables
-
-The repository includes separate templates for the frontend and backend:
-
-- `frontend/.env.example`
-- `backend/.env.example`
-
-Copy each template to the local environment filename, then replace every placeholder with the values from your Supabase project and other providers. Do not commit `.env`, `.env.local`, or production secrets.
+Copy the templates and fill in the values for your own project:
 
 ```powershell
 Copy-Item frontend\.env.example frontend\.env.local
 Copy-Item backend\.env.example backend\.env.local
 ```
 
-### Frontend
+The frontend template contains browser-visible Supabase URL/anon key and the backend API URL. The backend template contains server settings, Supabase server keys, and optional Brevo/Facebook settings. Keep real credentials in the ignored `.env.local` files or deployment environment settings; never put service-role keys or provider secrets in frontend variables or source control. The Supabase anon key is intended for browser use and must be paired with suitable RLS policies.
 
-Set these values in `frontend/.env.local` and in the Vercel frontend project's Environment Variables:
+Set `NEXT_PUBLIC_API_URL` to the backend base URL including `/api` (locally: `http://localhost:5000/api`). For the backend, set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `FRONTEND_URL`. Optional integrations require their corresponding backend variables; see `backend/.env.example`.
 
-- `NEXT_PUBLIC_SUPABASE_URL`: Supabase project URL.
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY`: Supabase publishable/anon key. This key is intended for browser use; protect data with RLS.
-- `NEXT_PUBLIC_API_URL`: backend API base URL, including `/api`. Use `http://localhost:5000/api` locally and the deployed backend URL in production.
+### 2. Install dependencies
 
-Only public client configuration belongs in frontend variables. Never put the Supabase service-role key or other secrets in a `NEXT_PUBLIC_*` variable.
+```powershell
+Set-Location frontend
+npm ci
 
-### Backend
+Set-Location ..\backend
+npm ci
+```
 
-Set these values in `backend/.env.local` and in the Vercel backend project's Environment Variables:
+### 3. Initialize the database
 
-- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`: Supabase project URL and server-only service-role key.
-- `SUPABASE_ANON_KEY`: Supabase anon key for server-side Auth operations.
-- `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`: also used by shared Supabase initialization; set them to the same project URL and anon key.
-- `PORT`, `NODE_ENV`, and `FRONTEND_URL`: local server port, runtime environment, and public frontend origin. Set `FRONTEND_URL` to the deployed frontend URL in production.
-- `BREVO_API_KEY` and `BREVO_SENDER_EMAIL`: optional email-delivery credentials.
-- `FACEBOOK_GRAPH_VERSION`, `FACEBOOK_INTEGRATION_ENCRYPTION_KEY`, `FACEBOOK_PAGE_ID`, and `FACEBOOK_PAGE_ACCESS_TOKEN`: optional Facebook integration settings. Generate a 32-byte encryption key and keep all Facebook credentials server-side.
+In the Supabase Dashboard, open **SQL Editor** and apply all SQL files in `backend/supabase/migrations/` in ascending filename order. The current migration set includes `001`–`005` and `007`–`027`; `006` is not present. Execute each available migration once and verify it succeeds before moving to the next.
 
-The Supabase service-role key bypasses RLS. Keep it private, configure it only on the backend, and rotate it if it is ever exposed.
+`clean-database.sql` is a destructive reset script. Do not run it as part of routine installation or against a database whose data must be retained.
 
-## Database migrations
+### 4. Start the applications
 
-1. Create a Supabase project and confirm its API URL and keys.
-2. Open the project's **SQL Editor**.
-3. Run every SQL migration in `backend/supabase/migrations/` in ascending filename order (`001_...sql`, `002_...sql`, and so on). Run each migration once and confirm it completes before proceeding.
-4. Confirm the application tables, RLS policies, storage buckets, and functions created by the migrations are present before deploying.
-
-`clean-database.sql` is a destructive reset script, not an installation migration. Do not run it on a database containing data you need to keep.
-
-## Run locally
-
-In separate terminals:
+Start the backend in one terminal:
 
 ```powershell
 Set-Location backend
 npm run dev:server
 ```
 
+Start the frontend in another terminal:
+
 ```powershell
 Set-Location frontend
 npm run dev
 ```
 
-The frontend runs at `http://localhost:3000`; the backend API runs at `http://localhost:5000/api`. Keep the local environment files in their respective project folders.
+The frontend development server defaults to `http://localhost:3000`; the backend defaults to `http://localhost:5000` with API routes under `/api`.
 
-## Deploy to Vercel
+## Deployment
 
-Create two Vercel projects connected to this repository:
+The repository is arranged for separate Vercel projects:
 
-| Project | Root Directory | Configuration |
+| Project | Vercel Root Directory | Framework/configuration |
 |---|---|---|
 | Frontend | `frontend` | Next.js |
-| Backend | `backend` | Node.js functions using `backend/vercel.json` |
+| Backend | `backend` | Node.js function; `backend/vercel.json` routes requests to `server.ts` |
 
-Add the corresponding environment variables from the sections above to each Vercel project. Set `NEXT_PUBLIC_API_URL` to the production backend URL plus `/api`, and set the backend `FRONTEND_URL` to the deployed frontend origin. Redeploy after changing environment variables.
+Configure each project's environment variables in Vercel before deploying. Set the frontend `NEXT_PUBLIC_API_URL` to the deployed backend URL plus `/api`, and set the backend `FRONTEND_URL` to the deployed frontend origin. Keep Supabase service-role and provider secrets exclusively in backend environment settings.
 
-### Frontend deployment
+Deploy from each project directory after linking it to the correct Vercel project:
 
 ```powershell
 Set-Location frontend
-vercel link --project kabisig-frontend
+vercel --prod
+
+Set-Location ..\backend
 vercel --prod
 ```
 
-### Backend deployment
+Review the Vercel deployment output and confirm the frontend can reach the backend API after deployment.
 
-```powershell
-Set-Location backend
-vercel link --project kabisig-backend
-vercel --prod
-```
-
-For a first deployment, follow the Vercel prompts to link the directory to the appropriate project. Verify both deployments are **Ready** in Vercel and check that the frontend can reach the backend API.
-
-## Verification
-
-Before handing over a release:
+## Checks
 
 ```powershell
 Set-Location frontend
@@ -122,7 +131,8 @@ npx tsc --noEmit
 npm run build
 
 Set-Location ..\backend
+npx tsc --noEmit
 npm run build
 ```
 
-Also verify Supabase environment variables, RLS, storage policies, email delivery (if enabled), and the production frontend-to-backend connection.
+Also verify Supabase policies and storage access in the target project. The source-based security notes and review limitations are documented in [SECURITY-REVIEW.md](./SECURITY-REVIEW.md).
