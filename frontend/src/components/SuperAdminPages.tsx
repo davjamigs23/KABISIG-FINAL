@@ -4160,28 +4160,18 @@ useEffect(() => {
                     <div key={label} className="min-w-0">
                       <h5 className="mb-2 text-xs font-semibold text-slate-600">{label}</h5>
                       {url ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => setValidIdLightboxUrl(url)}
-                            className="block w-full rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                            aria-label={`View ${label}`}
-                          >
-                            <img
-                              src={url}
-                              alt={`Uploaded ${label.toLowerCase()}`}
-                              className="h-32 w-full cursor-pointer rounded-lg border border-slate-200 object-contain"
-                            />
-                          </button>
-                          <a
-                            href={url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="mt-2 inline-flex rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50"
-                          >
-                            Open in New Tab
-                          </a>
-                        </>
+                        <button
+                          type="button"
+                          onClick={() => setValidIdLightboxUrl(url)}
+                          className="block w-full rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          aria-label={`View ${label}`}
+                        >
+                          <img
+                            src={url}
+                            alt={`Uploaded ${label.toLowerCase()}`}
+                            className="h-32 w-full cursor-pointer rounded-lg border border-slate-200 object-contain"
+                          />
+                        </button>
                       ) : (
                         <div className="flex h-32 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-xs font-medium text-slate-500">
                           No {label} Uploaded
