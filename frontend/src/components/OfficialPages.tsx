@@ -2,7 +2,7 @@
 import { formatCurrencyInput } from '../lib/utils';
 import { YOUTH_SECTOR_OPTIONS } from '../lib/youthSectorOptions';
 import ProfileSettings from './ProfileSettings';
-import { useRef, useState, useEffect, useMemo, type FormEvent } from 'react';
+import { useRef, useState, useEffect, useMemo, useCallback, type FormEvent } from 'react';
 import { composeFullName, getAvatarInitial, splitFullName } from '../lib/name';
 import { formatPhilippineDate, formatPhilippineDateTime, getPhilippineDateString } from '../lib/dateUtils';
 import { 
@@ -797,6 +797,27 @@ export default function OfficialPages({
     }
   }, [programs, selectedProgId]);
   const [selectedProgramRegistrations, setSelectedProgramRegistrations] = useState<Registration[]>([]);
+  const [attendanceStats, setAttendanceStats] = useState<{
+    programId: string;
+    registeredCount: number;
+    presentCount: number;
+  } | null>(null);
+  const attendanceStatsRequestRef = useRef(0);
+  const refreshAttendanceStats = useCallback((programId: string) => {
+    const requestId = ++attendanceStatsRequestRef.current;
+    return kabisigApi.getProgramAttendanceStats(programId).then((stats) => {
+      if (attendanceStatsRequestRef.current === requestId) {
+        setAttendanceStats({ programId, ...stats });
+      }
+    }).catch((error: unknown) => {
+      if (attendanceStatsRequestRef.current === requestId) {
+        console.error('Could not load program attendance statistics:', error);
+      }
+    });
+  }, []);
+  const activeAttendanceStats = attendanceStats?.programId === selectedProgId ? attendanceStats : null;
+  const attendanceRegisteredCount = activeAttendanceStats?.registeredCount ?? 0;
+  const attendancePresentCount = activeAttendanceStats?.presentCount ?? 0;
 
   // Per-program registration cache (avoids re-fetch per scan)
   const regCacheRef = useRef<Record<string, any[]>>({});
@@ -876,6 +897,20 @@ export default function OfficialPages({
   useEffect(() => {
     selectedProgIdRef.current = selectedProgId;
   }, [selectedProgId]);
+
+  useEffect(() => {
+    if (!selectedProgId) {
+      attendanceStatsRequestRef.current += 1;
+      setAttendanceStats(null);
+      return;
+    }
+
+    setAttendanceStats(null);
+    void refreshAttendanceStats(selectedProgId);
+    return () => {
+      attendanceStatsRequestRef.current += 1;
+    };
+  }, [selectedProgId, refreshAttendanceStats]);
 
   useEffect(() => {
     if (!selectedProgId) {
@@ -2319,6 +2354,7 @@ export default function OfficialPages({
           );
           return isDuplicate ? prev : [savedRecordWithIdentity, ...prev];
         });
+        void refreshAttendanceStats(activeProgId);
       setLastScanDetail({
         rawCode: scannedText,
         status: 'SUCCESS',
@@ -4223,28 +4259,28 @@ export default function OfficialPages({
                 <div className="p-3.5 border border-slate-100 rounded-xl bg-white shadow-sm">
                   <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-widest block">Registered</span>
                   <span className="text-xl font-black text-[#091d64] block mt-1">
-                    {selectedProgramRegistrations.length}
+                    {attendanceRegisteredCount}
                   </span>
                 </div>
                 <div className="p-3.5 border border-slate-100 rounded-xl bg-white shadow-sm">
                   <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-widest block text-emerald-600">Present</span>
                   <span className="text-xl font-black text-emerald-600 block mt-1">
-                    {localAttendance.filter(a => a.programId === selectedProgId).length}
+                    {attendancePresentCount}
                   </span>
                 </div>
                 <div className="p-3.5 border border-slate-100 rounded-xl bg-white shadow-sm">
                   <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-widest block text-rose-500">Absentees</span>
                   <span className="text-xl font-black text-rose-500 block mt-1">
-                    {Math.max(0, selectedProgramRegistrations.length - localAttendance.filter(a => a.programId === selectedProgId).length)}
+                    {Math.max(0, attendanceRegisteredCount - attendancePresentCount)}
                   </span>
                 </div>
                 <div className="p-3.5 border border-slate-100 rounded-xl bg-[#091d64] shadow-md text-white">
                   <span title="Share of registered youth who checked in" className="text-[9px] font-extrabold text-white/70 uppercase tracking-widest block">Attendance Rate</span>
                   <span className="text-xl font-black text-amber-400 block mt-1">
                     {(() => {
-                      const reg = selectedProgramRegistrations.length;
-                      const pres = localAttendance.filter(a => a.programId === selectedProgId).length;
-                      return reg > 0 ? ((pres / reg) * 100).toFixed(0) : '0';
+                      return attendanceRegisteredCount > 0
+                        ? ((attendancePresentCount / attendanceRegisteredCount) * 100).toFixed(0)
+                        : '0';
                     })()}%
                   </span>
                 </div>

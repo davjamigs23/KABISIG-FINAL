@@ -1033,6 +1033,76 @@ router.post('/:id/attendance', authenticateUser, requireActiveUser, requireAtten
   }
 });
 router.get(
+  '/:id/attendance/stats',
+  authenticateUser,
+  requireActiveUser,
+  requireAttendanceRecorder,
+  async (req: Request, res: Response): Promise<void> => {
+    const programId = String(req.params.id || '');
+    const user = (req as AuthRequest).user!;
+    let programQuery = supabaseAdmin
+      .from('program')
+      .select('id, tenant_id')
+      .eq('id', programId);
+    if (user.role !== 'SUPER_ADMIN') {
+      if (!user.tenant_id) {
+        sendError(res, 'User has no assigned Barangay tenant.', 403);
+        return;
+      }
+      programQuery = programQuery.eq('tenant_id', user.tenant_id);
+    }
+
+    const { data: program, error: programError } = await programQuery.single();
+    if (programError || !program) {
+      sendError(res, 'Program not found.', 404);
+      return;
+    }
+    if (!canAccessTenant(user, program.tenant_id)) {
+      sendError(res, 'Forbidden: You cannot view attendance for another Barangay.', 403);
+      return;
+    }
+
+    const { count: registeredCount, error: registrationsError } = await supabaseAdmin
+      .from('program_registrations')
+      .select('id', { count: 'exact', head: true })
+      .eq('program_id', programId)
+      .eq('tenant_id', program.tenant_id)
+      .neq('status', 'cancelled');
+    if (registrationsError) {
+      sendError(res, `Failed to retrieve program registrations: ${registrationsError.message}`, 500);
+      return;
+    }
+
+    const presentUserIds = new Set<string>();
+    const pageSize = 1000;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data: attendanceRows, error: attendanceError } = await supabaseAdmin
+        .from('program_attendance')
+        .select('id, user_id, checked_in_at')
+        .eq('program_id', programId)
+        .eq('tenant_id', program.tenant_id)
+        .order('checked_in_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(offset, offset + pageSize - 1);
+      if (attendanceError) {
+        sendError(res, `Failed to retrieve program attendance: ${attendanceError.message}`, 500);
+        return;
+      }
+
+      for (const row of attendanceRows || []) {
+        if (row.user_id) presentUserIds.add(row.user_id);
+      }
+      if (!attendanceRows || attendanceRows.length < pageSize) break;
+    }
+
+    sendSuccess(res, {
+      registered_count: registeredCount || 0,
+      present_count: presentUserIds.size,
+    }, 'Program attendance statistics retrieved successfully.');
+  }
+);
+
+router.get(
   '/:id/attendance',
   authenticateUser,
   requireActiveUser,

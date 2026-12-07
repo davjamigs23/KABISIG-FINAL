@@ -965,6 +965,20 @@ class KabisigApiClient {
     return res.data;
   }
 
+  async getProgramAttendanceStats(programId: string): Promise<{ registeredCount: number; presentCount: number }> {
+    const res = await this.request<{ registered_count: number; present_count: number }>(
+      `/programs/${encodeURIComponent(programId)}/attendance/stats`,
+      { method: 'GET' }
+    );
+    if (!res.success || !res.data) throw new Error(res.message || 'Program attendance statistics could not be loaded.');
+    const registeredCount = Number(res.data.registered_count);
+    const presentCount = Number(res.data.present_count);
+    if (!Number.isInteger(registeredCount) || registeredCount < 0 || !Number.isInteger(presentCount) || presentCount < 0) {
+      throw new Error('The program attendance statistics endpoint returned invalid counts.');
+    }
+    return { registeredCount, presentCount };
+  }
+
   async updateProgram(id: string, programData: any): Promise<{ success: boolean; data?: any; message?: string }> {
     return await this.request(`/programs/${id}`, {
       method: 'PUT',
