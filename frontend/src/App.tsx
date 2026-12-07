@@ -799,6 +799,8 @@ function AppContent() {
     }
 
     let isMounted = true;
+    let hasLoggedEmptyKagawadPrograms = false;
+    let lastProgramLoadError: string | null = null;
     setPrograms([]);
     setDocuments([]);
     setExpenses([]);
@@ -812,7 +814,21 @@ function AppContent() {
       kabisigApi.getPrograms().then(progs => {
         if (!isMounted) return;
         setPrograms(progs.map(mapBackendProgram));
-      }).catch(error => console.warn('Unable to load programs for active role:', error));
+        lastProgramLoadError = null;
+        if (Number(currentUser.role_id) === 3 && progs.length === 0 && !hasLoggedEmptyKagawadPrograms) {
+          console.error('The programs API returned no programs for the active SK Official account.');
+          hasLoggedEmptyKagawadPrograms = true;
+        } else if (progs.length > 0) {
+          hasLoggedEmptyKagawadPrograms = false;
+        }
+      }).catch((error: unknown) => {
+        if (!isMounted) return;
+        const message = error instanceof Error ? error.message : String(error);
+        if (lastProgramLoadError !== message) {
+          console.error('Unable to load programs for the active role:', error);
+          lastProgramLoadError = message;
+        }
+      });
     };
     const refreshProgramsWhenVisible = () => {
       if (document.visibilityState === 'visible') refreshPrograms();
@@ -843,7 +859,7 @@ function AppContent() {
     window.removeEventListener('focus', refreshPrograms);
     document.removeEventListener('visibilitychange', refreshProgramsWhenVisible);
   };
-  }, [currentRole, currentUser?.role_id, currentUser?.official_role, currentTenant?.id, officialSetupRequired]);
+  }, [currentRole, currentUser?.id, currentUser?.tenant_id, currentUser?.role_id, currentUser?.official_role, currentTenant?.id, officialSetupRequired]);
 
   useEffect(() => {
     const hasFinancialUpdate = realtimeRefreshVersions.program > 0

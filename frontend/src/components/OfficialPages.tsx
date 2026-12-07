@@ -340,6 +340,7 @@ export default function OfficialPages({
   // Global UI utilities state
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
+  const [programCategoryFilter, setProgramCategoryFilter] = useState('All');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid');
   const [lightboxImg, setLightboxImg] = useState<string | null>(null);
   const [popupMsg, setPopupMsg] = useState<{ title: string; text: string; type: 'success' | 'error' } | null>(null);
@@ -2418,7 +2419,8 @@ export default function OfficialPages({
   // Filtered lists
     const filteredPrograms = programs.filter(p => {
     const matchSearch = (p.title || '').toLowerCase().includes(searchTerm.toLowerCase()) || (p.location || '').toLowerCase().includes(searchTerm.toLowerCase());
-    const matchCat = filterCategory === 'All' ? true : p.category === filterCategory;
+    const matchCat = programCategoryFilter === 'All'
+      || getStandardCategory(String(p.category || '')).trim().toLowerCase() === programCategoryFilter.toLowerCase();
     const matchStatus = programStatusFilter === 'Active' ? (p.status?.toLowerCase() === 'upcoming' || p.status?.toLowerCase() === 'ongoing') : p.status?.toLowerCase() === 'completed';
     return matchSearch && matchCat && matchStatus;
   });
@@ -4029,8 +4031,8 @@ export default function OfficialPages({
                 </div>
                 
                 <select
-                  value={filterCategory}
-                  onChange={(e) => setFilterCategory(e.target.value)}
+                  value={programCategoryFilter}
+                  onChange={(e) => setProgramCategoryFilter(e.target.value)}
                   className="px-3 py-2 bg-white border border-slate-200 rounded-md text-xs font-semibold text-slate-600 focus:outline-none focus:ring-1 focus:ring-[#091d64]"
                 >
                   <option value="All">All Categories</option>

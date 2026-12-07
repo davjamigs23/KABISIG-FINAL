@@ -134,7 +134,7 @@ router.get('/', optionalAuthenticateUser, async (req: Request, res: Response): P
 
   let query = supabaseAdmin
     .from('program')
-    .select('*, barangay(name), program_registrations(count)', { count: 'exact' });
+    .select('id, tenant_id, title, description, category, location, start_date, end_date, total_slots, budget_allocation, aip_reference, image_url, status, barangay(name), program_registrations(count)', { count: 'exact' });
   query = query.neq('program_registrations.status', 'cancelled');
 
   if (Number(user.role_id) === 3) {
