@@ -603,6 +603,25 @@ router.get('/users/lookup', authenticateUser, requireRoles('SUPER_ADMIN'), async
       return;
     }
 
+    let validIdUrl: string | null = null;
+    if (profile?.id_document_path) {
+      const { data: signedId, error: signingError } = await supabaseAdmin.storage
+        .from('verification-ids')
+        .createSignedUrl(profile.id_document_path, 60 * 60);
+      if (signingError || !signedId?.signedUrl) {
+        console.error('[Admin user lookup] Valid ID signing failed:', signingError);
+        sendError(res, 'Unable to securely load the uploaded ID image.', 500);
+        return;
+      }
+      validIdUrl = signedId.signedUrl;
+    }
+
+    const residentProfile = profile ? { ...profile } : null;
+    if (residentProfile) {
+      delete residentProfile.id_document_path;
+      delete residentProfile.id_back_document_path;
+    }
+
     sendSuccess(res, {
       ...user,
       email: user.email || authResult?.user?.email || '',
@@ -614,7 +633,8 @@ router.get('/users/lookup', authenticateUser, requireRoles('SUPER_ADMIN'), async
       is_registered_voter: profile?.is_registered_voter === true,
       registered_voter: profile?.is_registered_voter === true,
       verification_status: profile?.verification_status || null,
-      resident_profile: profile || null,
+      resident_profile: residentProfile,
+      valid_id_url: validIdUrl,
       has_profile: !!profile,
       can_edit_credentials: Number(user.role_id) !== 1,
     }, 'User found.');

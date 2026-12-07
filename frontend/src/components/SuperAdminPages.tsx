@@ -235,6 +235,8 @@ useEffect(() => {
   } | null>(null);
   const [typoHasProfile, setTypoHasProfile] = useState(false);
   const [typoUserProfile, setTypoUserProfile] = useState<{ is_registered_voter: boolean } | null>(null);
+  const [validIdUrl, setValidIdUrl] = useState<string | null>(null);
+  const [isValidIdLightboxOpen, setIsValidIdLightboxOpen] = useState(false);
   const [isResendingYouthLoginLink, setIsResendingYouthLoginLink] = useState(false);
 
   const handleLookupUser = async (searchValue = typoUserId) => {
@@ -264,6 +266,7 @@ useEffect(() => {
       setIsEditingCreds(false);
       const joinedProfile = user.resident_profile;
       const profile = Array.isArray(joinedProfile) ? joinedProfile[0] || null : joinedProfile || null;
+      setValidIdUrl(typeof user.valid_id_url === 'string' && user.valid_id_url ? user.valid_id_url : null);
       setTypoTargetUserId(user.id);
       setTypoTargetUser({
         role_id: roleId,
@@ -410,6 +413,8 @@ useEffect(() => {
   })();
   const clearTypoLookupResult = () => {
     setIsEditingCreds(false);
+    setValidIdUrl(null);
+    setIsValidIdLightboxOpen(false);
     setTypoTargetUserId('');
     setTypoTargetUser(null);
     setTypoHasProfile(false);
@@ -4161,6 +4166,38 @@ useEffect(() => {
                 </div>
               </section>
 
+              <section className="rounded-xl border border-slate-200 p-4">
+                <h4 className="mb-3 text-xs font-bold uppercase tracking-wide text-[#091d64]">Uploaded Valid ID</h4>
+                {validIdUrl ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setIsValidIdLightboxOpen(true)}
+                      className="rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      aria-label="View uploaded valid ID"
+                    >
+                      <img
+                        src={validIdUrl}
+                        alt="Uploaded valid ID"
+                        className="h-32 w-auto max-w-full cursor-pointer rounded-lg border border-slate-200 object-contain"
+                      />
+                    </button>
+                    <a
+                      href={validIdUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50"
+                    >
+                      Open in New Tab
+                    </a>
+                  </div>
+                ) : (
+                  <div className="flex h-32 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-xs font-medium text-slate-500">
+                    No Valid ID Uploaded
+                  </div>
+                )}
+              </section>
+
               <div>
                 <label className="flex items-center gap-2 text-xs font-bold text-slate-600">
                   <input
@@ -4214,6 +4251,30 @@ useEffect(() => {
               </div>
             </form>
           </div>
+        </div>
+      )}
+      {isValidIdLightboxOpen && validIdUrl && (
+        <div
+          className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-950/90 p-4"
+          onClick={() => setIsValidIdLightboxOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Uploaded valid ID preview"
+        >
+          <button
+            type="button"
+            onClick={() => setIsValidIdLightboxOpen(false)}
+            className="absolute right-4 top-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"
+            aria-label="Close ID preview"
+          >
+            <X className="h-6 w-6" />
+          </button>
+          <img
+            src={validIdUrl}
+            alt="Uploaded valid ID enlarged"
+            onClick={(event) => event.stopPropagation()}
+            className="max-h-full max-w-full rounded-lg object-contain"
+          />
         </div>
       )}
       <PopupDialog notice={popupMsg} onClose={() => setPopupMsg(null)} />
