@@ -301,7 +301,7 @@ export default function ViewerPages({
                 ? (/^barangay(?:\s|$)/i.test(rawBarangayName) ? rawBarangayName : `Barangay ${rawBarangayName}`)
                 : 'N/A';
               const aipReference = e.aip_reference || 'N/A';
-              const payee = e.supplier || e.payee_name || 'Recipient not disclosed';
+              const payee = e.payee_name?.trim() || e.supplier?.trim() || 'Not disclosed';
               return `
                 <tr>
                   <td>${escapeHtml(barangayLabel)}</td>
@@ -1292,7 +1292,7 @@ export default function ViewerPages({
                             </td>
                             <td className="px-5 py-3.5 text-slate-600">
                               <span className="block">{(exp as any).program_title || 'Program expense'}</span>
-                              <span className="block text-xs text-slate-400 italic">{exp.supplier || 'Recipient not disclosed'}</span>
+                              <span className="block text-xs text-slate-400 italic">{exp.payee_name?.trim() || exp.supplier?.trim() || 'Not disclosed'}</span>
                             </td>
                             <td className="px-5 py-3.5 text-center">
                               <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-[10px] font-bold">

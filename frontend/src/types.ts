@@ -184,6 +184,7 @@ export interface ExpenseRecord {
   programTitle: string;
   amount: number;
   supplier?: string;
+  payee_name?: string | null;
   taxType?: 'VAT' | 'Non-VAT' | 'Exempt' | 'Withholding' | string;
   vatAmount?: number;
   withholdingTax?: number;

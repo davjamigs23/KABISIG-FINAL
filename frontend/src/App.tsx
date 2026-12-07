@@ -393,6 +393,7 @@ function AppContent() {
         category: e.expense_category || e.budget?.category || 'Supplies',
         amount: Number(e.gross_amount) || 0,
         gross_amount: Number(e.gross_amount) || 0,
+        payee_name: e.payee_name || null,
         supplier: e.payee_name || e.payee || e.supplier || 'Various Suppliers',
         taxType: e.tax_type === 'EXEMPT' ? 'Exempt' : e.tax_type || 'Non-VAT',
         vatAmount: Number(e.tax_amount) || 0,
