@@ -4120,6 +4120,7 @@ export default function OfficialPages({
                         <th className="px-6 py-3 whitespace-nowrap">Program Title</th>
                         <th className="px-6 py-3 whitespace-nowrap">Location</th>
                         <th className="px-6 py-3 whitespace-nowrap">Date</th>
+                        <th className="px-6 py-3 text-center whitespace-nowrap">Status</th>
                         <th className="px-6 py-3 text-right whitespace-nowrap">Budget Limit</th>
                         <th className="px-6 py-3 text-center whitespace-nowrap">Participants</th>
                         {currentRole === 'SK Kagawad' && <th className="px-6 py-3 text-center whitespace-nowrap">Actions</th>}
@@ -4132,6 +4133,9 @@ export default function OfficialPages({
                           <td className="px-6 py-4 font-bold text-slate-800 whitespace-nowrap">{formatProgramTitle(p.title)}</td>
                           <td className="px-6 py-4 text-slate-500 whitespace-nowrap">{p.location}</td>
                           <td className="px-6 py-4 font-mono text-slate-500 whitespace-nowrap">{p.startDate} - {p.endDate}</td>
+                          <td className="px-6 py-4 text-center whitespace-nowrap">
+                            <span className="inline-flex rounded-full bg-blue-50 px-2 py-1 text-[10px] font-bold uppercase text-[#091d64]">{p.status}</span>
+                          </td>
                           <td className="px-6 py-4 text-right font-mono text-slate-800 whitespace-nowrap">{'\u20B1'}{Number(p.budgetAllocation || 0).toLocaleString()}</td>
                           <td className="px-6 py-4 text-center font-mono text-slate-800 whitespace-nowrap">{p.registeredCount} / {p.maxParticipants}</td>
                           {currentRole === 'SK Kagawad' && (

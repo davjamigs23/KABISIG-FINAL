@@ -954,7 +954,7 @@ class KabisigApiClient {
   async recordProgramAttendance(programId: string, qrPayload: string): Promise<{ success: boolean; data?: any; message?: string; details?: any; error?: any }> {
     return await this.request(`/programs/${encodeURIComponent(programId)}/attendance`, {
       method: 'POST',
-      body: JSON.stringify({ qr_payload: qrPayload }),
+      body: JSON.stringify({ program_id: programId, qr_payload: qrPayload }),
     });
   }
 

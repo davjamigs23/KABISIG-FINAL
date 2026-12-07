@@ -137,7 +137,13 @@ router.get('/', optionalAuthenticateUser, async (req: Request, res: Response): P
     .select('*, barangay(name), program_registrations(count)', { count: 'exact' });
   query = query.neq('program_registrations.status', 'cancelled');
 
-  if (user.role !== 'SUPER_ADMIN') {
+  if (Number(user.role_id) === 3) {
+    if (!user.tenant_id) {
+      sendError(res, 'SK Official has no assigned Barangay tenant.', 403);
+      return;
+    }
+    query = query.eq('tenant_id', user.tenant_id);
+  } else if (user.role !== 'SUPER_ADMIN') {
     if (!user.tenant_id) {
       sendError(res, 'User has no assigned Barangay tenant.', 403);
       return;
@@ -166,6 +172,15 @@ router.get('/', optionalAuthenticateUser, async (req: Request, res: Response): P
 
   sendSuccess(res, data, 'Programs retrieved successfully.');
 });
+
+function requireAttendanceRecorder(req: Request, res: Response, next: express.NextFunction): void {
+  const user = (req as AuthRequest).user;
+  if (user && [2, 3].includes(Number(user.role_id))) {
+    next();
+    return;
+  }
+  sendError(res, 'Attendance recording is available only to Barangay Admins and SK Officials.', 403);
+}
 
 // Self-service: registration results are always filtered by the authenticated user's ID.
 router.get('/registrations/mine', authenticateUser, requireActiveUser, async (req: Request, res: Response): Promise<void> => {
@@ -785,7 +800,7 @@ router.post(
   }
 );
 
-router.post('/:id/attendance', authenticateUser, requireActiveUser, requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'), async (req: Request, res: Response): Promise<void> => {
+router.post('/:id/attendance', authenticateUser, requireActiveUser, requireAttendanceRecorder, async (req: Request, res: Response): Promise<void> => {
   try {
     const programId = String(req.params.id);
     const user = (req as AuthRequest).user!;
@@ -1021,7 +1036,7 @@ router.get(
   '/:id/attendance',
   authenticateUser,
   requireActiveUser,
-  requireRoles('BARANGAY_ADMIN', 'SK_OFFICIAL'),
+  requireAttendanceRecorder,
   async (req: Request, res: Response): Promise<void> => {
     const programId = String(req.params.id || '');
     const user = (req as AuthRequest).user!;
