@@ -582,6 +582,7 @@ router.post('/register-youth', async (req: Request, res: Response): Promise<void
     {
       user_id: userId,
       tenant_id: barangay_id,
+      verification_status: 'pending',
       birthdate,
       sex,
       address,

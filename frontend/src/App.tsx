@@ -173,10 +173,13 @@ function AppContent() {
   const residentVerificationStatus = Array.isArray(currentUser?.resident_profile)
     ? currentUser.resident_profile[0]?.verification_status
     : currentUser?.resident_profile?.verification_status;
+  const youthVerificationStatus = currentYouth?.verificationStatus
+    || (currentYouth as (YouthProfile & { verification_status?: string }) | null)?.verification_status
+    || residentVerificationStatus;
   const isYouthApprovalPending = Number(currentUser?.role_id) === 4 && (
     String(currentUser?.status || '').toLowerCase() === 'pending'
     || String(currentYouth?.status || '').toLowerCase() === 'pending'
-    || String(currentYouth?.verificationStatus || residentVerificationStatus || '').toLowerCase() === 'pending'
+    || String(youthVerificationStatus || '').toLowerCase() === 'pending'
   );
   const chairpersonSetupRequired = isChairpersonRole && officialSetupRequired;
   const realtimeTenantIds = Number(currentUser?.role_id) === 1
@@ -1956,6 +1959,7 @@ function AppContent() {
       )}
       {!officialSetupRequired && (!isYouthApprovalPending || pendingYouthProfileAccess) && currentRole === 'Youth Constituent' && currentYouth && (
         <YouthPages 
+          approvalPending={isYouthApprovalPending}
           notifications={notifications}
           currentYouth={currentYouth}
           currentTenant={tenants.find(tenant => tenant.id === currentYouth.barangayId) || currentTenant}
