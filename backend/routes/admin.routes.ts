@@ -603,17 +603,22 @@ router.get('/users/lookup', authenticateUser, requireRoles('SUPER_ADMIN'), async
       return;
     }
 
-    let validIdUrl: string | null = null;
-    if (profile?.id_document_path) {
-      const { data: signedId, error: signingError } = await supabaseAdmin.storage
+    const signValidId = async (path: string | null | undefined, side: 'front' | 'back') => {
+      if (!path) return { url: null, error: null };
+      const { data, error } = await supabaseAdmin.storage
         .from('verification-ids')
-        .createSignedUrl(profile.id_document_path, 60 * 60);
-      if (signingError || !signedId?.signedUrl) {
-        console.error('[Admin user lookup] Valid ID signing failed:', signingError);
-        sendError(res, 'Unable to securely load the uploaded ID image.', 500);
-        return;
+        .createSignedUrl(path, 60 * 60);
+      if (error || !data?.signedUrl) {
+        console.error(`[Admin user lookup] Valid ID ${side} signing failed:`, error);
+        return { url: null, error: error || new Error('Storage returned no signed URL.') };
       }
-      validIdUrl = signedId.signedUrl;
+      return { url: data.signedUrl, error: null };
+    };
+    const frontId = await signValidId(profile?.id_document_path, 'front');
+    const backId = await signValidId(profile?.id_back_document_path, 'back');
+    if (frontId.error || backId.error) {
+      sendError(res, 'Unable to securely load the uploaded ID image(s).', 500);
+      return;
     }
 
     const residentProfile = profile ? { ...profile } : null;
@@ -634,7 +639,8 @@ router.get('/users/lookup', authenticateUser, requireRoles('SUPER_ADMIN'), async
       registered_voter: profile?.is_registered_voter === true,
       verification_status: profile?.verification_status || null,
       resident_profile: residentProfile,
-      valid_id_url: validIdUrl,
+      valid_id_front_url: frontId.url,
+      valid_id_back_url: backId.url,
       has_profile: !!profile,
       can_edit_credentials: Number(user.role_id) !== 1,
     }, 'User found.');

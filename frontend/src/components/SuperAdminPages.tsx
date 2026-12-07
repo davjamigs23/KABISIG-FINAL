@@ -65,12 +65,6 @@ const isActiveOfficial = (official: any) =>
   && official?.setup_completed === true
   && [2, 3].includes(Number(official?.role_id));
 
-const normalizeYearLevel = (value: unknown) => {
-  const yearLevel = String(value ?? '').trim();
-  const match = yearLevel.match(/^([1-5])(?:st|nd|rd|th)?(?:\s*year)?$/i);
-  return match ? match[1] : yearLevel;
-};
-
 const normalizeDropdownValue = (value: unknown, options: readonly string[]) => {
   const rawValue = String(value ?? '').trim();
   return options.find((option) => option.toLowerCase() === rawValue.toLowerCase()) || rawValue;
@@ -93,15 +87,6 @@ const SCHOLAR_STATUS_OPTIONS = [
   { value: 'Scholar', label: 'Scholar / Grantee' },
 ];
 const SCHOLARSHIP_TYPE_OPTIONS = ['Government', 'Private', 'Academic', 'NGO', 'Other'];
-const YEAR_LEVEL_OPTIONS = [
-  { value: '1', label: '1st Year' },
-  { value: '2', label: '2nd Year' },
-  { value: '3', label: '3rd Year' },
-  { value: '4', label: '4th Year' },
-  { value: '5', label: '5th Year' },
-  { value: 'Graduate', label: 'Graduate' },
-];
-
 const normalizeScholarStatus = (value: unknown) => {
   const rawValue = String(value ?? '').trim().toLowerCase();
   if (rawValue === 'scholar' || rawValue === 'scholar / grantee' || rawValue === 'yes') return 'Scholar';
@@ -235,8 +220,9 @@ useEffect(() => {
   } | null>(null);
   const [typoHasProfile, setTypoHasProfile] = useState(false);
   const [typoUserProfile, setTypoUserProfile] = useState<{ is_registered_voter: boolean } | null>(null);
-  const [validIdUrl, setValidIdUrl] = useState<string | null>(null);
-  const [isValidIdLightboxOpen, setIsValidIdLightboxOpen] = useState(false);
+  const [validIdFrontUrl, setValidIdFrontUrl] = useState<string | null>(null);
+  const [validIdBackUrl, setValidIdBackUrl] = useState<string | null>(null);
+  const [validIdLightboxUrl, setValidIdLightboxUrl] = useState<string | null>(null);
   const [isResendingYouthLoginLink, setIsResendingYouthLoginLink] = useState(false);
 
   const handleLookupUser = async (searchValue = typoUserId) => {
@@ -266,7 +252,8 @@ useEffect(() => {
       setIsEditingCreds(false);
       const joinedProfile = user.resident_profile;
       const profile = Array.isArray(joinedProfile) ? joinedProfile[0] || null : joinedProfile || null;
-      setValidIdUrl(typeof user.valid_id_url === 'string' && user.valid_id_url ? user.valid_id_url : null);
+      setValidIdFrontUrl(typeof user.valid_id_front_url === 'string' && user.valid_id_front_url ? user.valid_id_front_url : null);
+      setValidIdBackUrl(typeof user.valid_id_back_url === 'string' && user.valid_id_back_url ? user.valid_id_back_url : null);
       setTypoTargetUserId(user.id);
       setTypoTargetUser({
         role_id: roleId,
@@ -317,7 +304,7 @@ useEffect(() => {
       ));
       setTypoSchool(String(profile?.school ?? user.school ?? ''));
       setTypoCourse(String(profile?.course ?? user.course ?? ''));
-      setTypoYearLevel(normalizeYearLevel(profile?.year_level ?? user.year_level));
+      setTypoYearLevel(String(profile?.year_level ?? user.year_level ?? ''));
       setTypoEmploymentStatus(normalizeDropdownValue(
         profile?.employment_status ?? user.employment_status,
         EMPLOYMENT_STATUS_OPTIONS
@@ -413,8 +400,9 @@ useEffect(() => {
   })();
   const clearTypoLookupResult = () => {
     setIsEditingCreds(false);
-    setValidIdUrl(null);
-    setIsValidIdLightboxOpen(false);
+    setValidIdFrontUrl(null);
+    setValidIdBackUrl(null);
+    setValidIdLightboxUrl(null);
     setTypoTargetUserId('');
     setTypoTargetUser(null);
     setTypoHasProfile(false);
@@ -4129,11 +4117,7 @@ useEffect(() => {
                   </div>}
                   {![2, 3].includes(typoTargetUser?.role_id ?? 0) && <div>
                     <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Year Level</label>
-                    <select value={typoYearLevel} disabled={!isEditingCreds} onChange={e => setTypoYearLevel(e.target.value)} className="w-full border border-slate-200 rounded-lg p-2.5 text-xs">
-                      <option value="">Leave blank if unchanged</option>
-                      {typoYearLevel && !YEAR_LEVEL_OPTIONS.some(({ value }) => value === typoYearLevel) && <option value={typoYearLevel}>{typoYearLevel}</option>}
-                      {YEAR_LEVEL_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-                    </select>
+                    <input type="text" value={typoYearLevel} disabled={!isEditingCreds} onChange={e => setTypoYearLevel(e.target.value)} className="w-full border border-slate-200 rounded-lg p-2.5 text-xs" placeholder="Leave blank if unchanged" />
                   </div>}
                   {![2, 3].includes(typoTargetUser?.role_id ?? 0) && <div>
                     <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Employment Status</label>
@@ -4168,34 +4152,44 @@ useEffect(() => {
 
               <section className="rounded-xl border border-slate-200 p-4">
                 <h4 className="mb-3 text-xs font-bold uppercase tracking-wide text-[#091d64]">Uploaded Valid ID</h4>
-                {validIdUrl ? (
-                  <div className="flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setIsValidIdLightboxOpen(true)}
-                      className="rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      aria-label="View uploaded valid ID"
-                    >
-                      <img
-                        src={validIdUrl}
-                        alt="Uploaded valid ID"
-                        className="h-32 w-auto max-w-full cursor-pointer rounded-lg border border-slate-200 object-contain"
-                      />
-                    </button>
-                    <a
-                      href={validIdUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50"
-                    >
-                      Open in New Tab
-                    </a>
-                  </div>
-                ) : (
-                  <div className="flex h-32 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-xs font-medium text-slate-500">
-                    No Valid ID Uploaded
-                  </div>
-                )}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {[
+                    { label: 'Front ID', url: validIdFrontUrl },
+                    { label: 'Back ID', url: validIdBackUrl },
+                  ].map(({ label, url }) => (
+                    <div key={label} className="min-w-0">
+                      <h5 className="mb-2 text-xs font-semibold text-slate-600">{label}</h5>
+                      {url ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setValidIdLightboxUrl(url)}
+                            className="block w-full rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            aria-label={`View ${label}`}
+                          >
+                            <img
+                              src={url}
+                              alt={`Uploaded ${label.toLowerCase()}`}
+                              className="h-32 w-full cursor-pointer rounded-lg border border-slate-200 object-contain"
+                            />
+                          </button>
+                          <a
+                            href={url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-2 inline-flex rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50"
+                          >
+                            Open in New Tab
+                          </a>
+                        </>
+                      ) : (
+                        <div className="flex h-32 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-xs font-medium text-slate-500">
+                          No {label} Uploaded
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </section>
 
               <div>
@@ -4253,24 +4247,24 @@ useEffect(() => {
           </div>
         </div>
       )}
-      {isValidIdLightboxOpen && validIdUrl && (
+      {validIdLightboxUrl && (
         <div
           className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-950/90 p-4"
-          onClick={() => setIsValidIdLightboxOpen(false)}
+          onClick={() => setValidIdLightboxUrl(null)}
           role="dialog"
           aria-modal="true"
           aria-label="Uploaded valid ID preview"
         >
           <button
             type="button"
-            onClick={() => setIsValidIdLightboxOpen(false)}
+            onClick={() => setValidIdLightboxUrl(null)}
             className="absolute right-4 top-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"
             aria-label="Close ID preview"
           >
             <X className="h-6 w-6" />
           </button>
           <img
-            src={validIdUrl}
+            src={validIdLightboxUrl}
             alt="Uploaded valid ID enlarged"
             onClick={(event) => event.stopPropagation()}
             className="max-h-full max-w-full rounded-lg object-contain"
