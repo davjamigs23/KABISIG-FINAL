@@ -4159,8 +4159,8 @@ return (
       {/* INSPECT PROFILE MODAL */}
       {inspectProfile && (
         <div key={`modal-${inspectProfile.userId || inspectProfile.id}-${inspectProfile.name || ''}`} className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl w-full max-w-[95vw] md:max-w-2xl mx-4 my-8 max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 animate-in fade-in zoom-in duration-200">
-            <div className="bg-[#091d64] text-white p-5 border-b-4 border-[#fbbf24] flex items-center justify-between">
+          <div className="bg-white rounded-xl w-full max-w-[95vw] md:max-w-2xl mx-4 my-8 max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 animate-in fade-in zoom-in duration-200">
+            <div className="shrink-0 bg-[#091d64] text-white p-5 border-b-4 border-[#fbbf24] flex items-center justify-between">
               <div>
                 <h3 className="font-extrabold text-lg">Katipunan ng Kabataan Profile Verification</h3>
                 <p className="text-xs text-slate-300">Desk inspection for {formatOfficialName({ ...inspectProfile, full_name: inspectProfile.full_name || inspectProfile.name, role_id: 4 })}</p>
@@ -4173,7 +4173,7 @@ return (
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto max-h-[70vh] space-y-6">
+            <div className="min-h-0 flex-1 overflow-y-auto p-6 space-y-6">
               {/* Digital QR Code for Attendance Scanning */}
               <div className="flex flex-col sm:flex-row items-center gap-4 p-4 bg-gradient-to-br from-blue-50 to-emerald-50 border-2 border-dashed border-[#091d64]/30 rounded-xl">
                 <div className="bg-white p-3 rounded-lg shadow-md ring-1 ring-[#091d64]/10">
@@ -4400,7 +4400,7 @@ return (
               )}
             </div>
 
-            <div className="p-5 bg-slate-50 border-t flex justify-between items-center">
+            <div className="shrink-0 p-5 bg-slate-50 border-t flex justify-between items-center">
               {!showRejectField && isPendingYouthReview(inspectProfile) && (
                 <button
                   onClick={() => setShowRejectField(true)}
