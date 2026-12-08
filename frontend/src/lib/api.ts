@@ -1229,6 +1229,17 @@ class KabisigApiClient {
     return res.success && res.data ? res.data : null;
   }
 
+  async getFederationBudgetComparison(): Promise<Array<{ name: string; allocated: number; spent: number }>> {
+    const res = await this.request<{ barangays: Array<{ name: string; allocated: number; spent: number }> }>(
+      '/analytics/federation-budget-comparison',
+      { method: 'GET' }
+    );
+    if (!res.success || !Array.isArray(res.data?.barangays)) {
+      throw new Error(res.message || 'Federation budget totals could not be loaded.');
+    }
+    return res.data.barangays;
+  }
+
   async getAuditLogs(limit = 200): Promise<SystemAuditLog[] | null> {
     const res = await this.request<SystemAuditLog[]>(`/admin/audit-logs?limit=${limit}`, { method: 'GET' });
     return res.success && Array.isArray(res.data) ? res.data : null;

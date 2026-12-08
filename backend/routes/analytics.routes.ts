@@ -384,6 +384,65 @@ router.get(
 );
 
 router.get(
+  '/federation-budget-comparison',
+  authenticateUser,
+  requireActiveUser,
+  requireRoles('SK_OFFICIAL'),
+  async (req: Request, res: Response): Promise<void> => {
+    const user = (req as AuthRequest).user!;
+    if (Number(user.role_id) !== 3 || user.official_role !== 'SK Treasurer') {
+      sendError(res, 'Only the SK Treasurer can view federation budget comparisons.', 403);
+      return;
+    }
+
+    const { data: barangays, error: barangayError } = await supabaseAdmin
+      .from('barangay')
+      .select('id, name, allocated_budget')
+      .order('name', { ascending: true });
+    if (barangayError) {
+      sendError(res, `Failed to load federation barangays: ${barangayError.message}`, 500);
+      return;
+    }
+
+    const barangayIds = (barangays || []).map((barangay) => barangay.id);
+    const totalsByTenant = new Map<string, number>();
+    const expensePageSize = 1000;
+    for (let offset = 0; barangayIds.length > 0; offset += expensePageSize) {
+      const { data: expenses, error: expenseError } = await supabaseAdmin
+        .from('expense')
+        .select('tenant_id, net_amount')
+        .eq('status', 'approved')
+        .in('tenant_id', barangayIds)
+        .order('id', { ascending: true })
+        .range(offset, offset + expensePageSize - 1);
+      if (expenseError) {
+        sendError(res, `Failed to load approved federation expenditure totals: ${expenseError.message}`, 500);
+        return;
+      }
+
+      for (const expense of expenses || []) {
+        if (!expense.tenant_id) continue;
+        const amount = Number(expense.net_amount) || 0;
+        totalsByTenant.set(expense.tenant_id, (totalsByTenant.get(expense.tenant_id) || 0) + amount);
+      }
+      if (!expenses || expenses.length < expensePageSize) break;
+    }
+
+    const comparison = (barangays || []).map((barangay) => {
+      const allocated = Number(barangay.allocated_budget) || 0;
+      const spent = totalsByTenant.get(barangay.id) || 0;
+      return {
+        name: barangay.name,
+        allocated: Math.round((allocated + Number.EPSILON) * 100) / 100,
+        spent: Math.round((spent + Number.EPSILON) * 100) / 100,
+      };
+    });
+
+    sendSuccess(res, { barangays: comparison }, 'Federation budget totals retrieved.');
+  }
+);
+
+router.get(
   '/federation',
   authenticateUser,
   requireRoles('SUPER_ADMIN'),

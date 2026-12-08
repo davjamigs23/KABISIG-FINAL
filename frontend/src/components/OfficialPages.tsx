@@ -327,6 +327,41 @@ export default function OfficialPages({
   }, [pubmatFile]);
   // Navigation active tab (resets to 'dashboard' on role change)
   const [activeMenu, setActiveMenu] = useState<string>('dashboard');
+  const [federationBudgetComparison, setFederationBudgetComparison] = useState<Array<{
+    name: string;
+    allocated: number;
+    spent: number;
+  }>>([]);
+  const [isLoadingFederationBudgetComparison, setIsLoadingFederationBudgetComparison] = useState(false);
+  const [federationBudgetComparisonError, setFederationBudgetComparisonError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (currentRole !== 'SK Treasurer') return;
+
+    let isMounted = true;
+    setIsLoadingFederationBudgetComparison(true);
+    setFederationBudgetComparisonError(null);
+    kabisigApi.getFederationBudgetComparison()
+      .then((rows) => {
+        if (isMounted) setFederationBudgetComparison(rows);
+      })
+      .catch((error: unknown) => {
+        console.error('Unable to load federation budget comparison:', error);
+        if (isMounted) {
+          setFederationBudgetComparison([]);
+          setFederationBudgetComparisonError(
+            error instanceof Error ? error.message : 'Federation budget totals could not be loaded.'
+          );
+        }
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingFederationBudgetComparison(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [currentRole, currentUser?.id]);
 
   useEffect(() => {
     const roleLanding: Record<string, string> = {
@@ -1026,21 +1061,15 @@ export default function OfficialPages({
     setCalcNet(parseFloat(net.toFixed(2)));
   }, [expenseForm.amount, expenseForm.taxType]);
 
-  const nagaBarangaysBudget = (tenants && tenants.length > 0)
-    ? [...tenants].sort((a, b) => a.name.localeCompare(b.name)).map(t => ({
-        barangay: t.name.toUpperCase(),
-        chairperson: t.chairperson || 'Unassigned',
-        allocated: t.totalBudget || t.allocatedBudget || 0,
-        actual: t.spentBudget || 0
-      }))
-    : [
-        {
-          barangay: currentTenant?.name?.toUpperCase() || 'BARANGAY',
-          chairperson: currentTenant?.chairperson || 'SK Chairperson',
-          allocated: currentTenant?.totalBudget || currentTenant?.allocatedBudget || 0,
-          actual: currentTenant?.spentBudget || 0
-        }
-      ];
+  const nagaBarangaysBudget = useMemo(() => federationBudgetComparison.map((barangay) => ({
+    barangay: barangay.name.toUpperCase(),
+    allocated: Number(barangay.allocated) || 0,
+    actual: Number(barangay.spent) || 0,
+  })), [federationBudgetComparison]);
+  const filteredNagaBarangaysBudget = useMemo(() => {
+    const searchTerm = nagaBarangaySearch.trim().toLowerCase();
+    return nagaBarangaysBudget.filter((barangay) => barangay.barangay.toLowerCase().includes(searchTerm));
+  }, [nagaBarangaysBudget, nagaBarangaySearch]);
 
   const expenseBudgetOptions = (budgetOptions || []).filter((budget: any) => (
     String(budget.program_name || budget.program?.name || '').trim().toLowerCase() !== 'general youth development fund'
@@ -1714,10 +1743,9 @@ export default function OfficialPages({
       ]);
     } else if (treasurerReportTab === 'naga_federation') {
       title = 'Naga City Barangay Budget Comparison';
-      headers = ['Barangay', 'SK Chairperson', 'Allocated Fund', 'Actual Expenditures', 'Utilization'];
+      headers = ['Barangay', 'Allocated Fund', 'Actual Expenditures', 'Utilization'];
       rows = nagaBarangaysBudget.map(barangay => [
         barangay.barangay,
-        barangay.chairperson,
         money(barangay.allocated),
         money(barangay.actual),
         `${barangay.allocated > 0 ? (barangay.actual / barangay.allocated * 100).toFixed(1) : '0.0'}%`,
@@ -5312,9 +5340,9 @@ export default function OfficialPages({
                           <p className="text-xs text-slate-400 mt-0.5">Comparative overview of 10% youth fund allocation and utilization across Naga City.</p>
                         </div>
                         <div className="relative">
-                          <input 
+                          <input
                             type="text" 
-                            placeholder="Search barangay or chairperson..."
+                            placeholder="Search barangay..."
                             value={nagaBarangaySearch}
                             onChange={(e) => setNagaBarangaySearch(e.target.value)}
                             className="pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none w-64"
@@ -5322,6 +5350,51 @@ export default function OfficialPages({
                           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
                         </div>
                       </div>
+
+                      {isLoadingFederationBudgetComparison ? (
+                        <div className="rounded-xl border border-slate-100 bg-white p-6 text-center text-xs text-slate-500">
+                          Loading citywide budget totals...
+                        </div>
+                      ) : federationBudgetComparisonError ? (
+                        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700">
+                          {federationBudgetComparisonError}
+                        </div>
+                      ) : filteredNagaBarangaysBudget.length > 0 ? (
+                        <div className="w-full overflow-x-auto rounded-xl border border-slate-100 bg-white p-4">
+                          <div style={{ height: 360, minWidth: Math.max(1100, filteredNagaBarangaysBudget.length * 64) }}>
+                            <ResponsiveContainer width="100%" height="100%">
+                              <BarChart data={filteredNagaBarangaysBudget} margin={{ top: 20, right: 24, left: 16, bottom: 76 }}>
+                                <XAxis
+                                  dataKey="barangay"
+                                  stroke="#64748b"
+                                  interval={0}
+                                  angle={-45}
+                                  textAnchor="end"
+                                  height={90}
+                                  tick={{ fontSize: 9, fill: '#475569' }}
+                                  tickFormatter={(value) => {
+                                    const name = String(value || '');
+                                    return name.length > 12 ? `${name.slice(0, 12)}...` : name;
+                                  }}
+                                />
+                                <YAxis
+                                  stroke="#64748b"
+                                  tick={{ fontSize: 10, fill: '#64748b' }}
+                                  tickFormatter={(value) => `\u20B1${(Number(value) / 1000).toFixed(0)}k`}
+                                />
+                                <Tooltip formatter={(value) => `\u20B1${Number(value).toLocaleString()}`} />
+                                <Legend verticalAlign="top" height={32} />
+                                <Bar dataKey="allocated" name="Total Allocated" fill="#93c5fd" radius={[3, 3, 0, 0]} />
+                                <Bar dataKey="actual" name="Total Spent" fill="#10b981" radius={[3, 3, 0, 0]} />
+                              </BarChart>
+                            </ResponsiveContainer>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="rounded-xl border border-slate-100 bg-white p-6 text-center text-xs text-slate-500">
+                          No barangay budget totals match this search.
+                        </div>
+                      )}
 
                       {/* 27 Barangays Comparison Table */}
                       <div className="border border-slate-100 rounded-xl max-h-96">
@@ -5331,7 +5404,6 @@ export default function OfficialPages({
                             <tr>
                               <th className="px-5 py-3 whitespace-nowrap">#</th>
                               <th className="px-5 py-3 whitespace-nowrap">Barangay Name</th>
-                              <th className="px-5 py-3 whitespace-nowrap">SK Chairperson</th>
                               <th className="px-5 py-3 text-right whitespace-nowrap">Allocated Fund ({'\u20B1'})</th>
                               <th className="px-5 py-3 text-right whitespace-nowrap">Actual Expenditures ({'\u20B1'})</th>
                               <th className="px-5 py-3 text-right whitespace-nowrap">Utilization %</th>
@@ -5339,9 +5411,15 @@ export default function OfficialPages({
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100 font-medium">
-                            {nagaBarangaysBudget
-                              .filter(b => b.barangay.toLowerCase().includes(nagaBarangaySearch.toLowerCase()) || b.chairperson.toLowerCase().includes(nagaBarangaySearch.toLowerCase()))
-                              .map((bg, idx) => {
+                            {filteredNagaBarangaysBudget.length === 0 ? (
+                              <tr>
+                                <td colSpan={6} className="px-5 py-8 text-center text-slate-400">
+                                  {isLoadingFederationBudgetComparison
+                                    ? 'Loading barangay totals...'
+                                    : federationBudgetComparisonError || 'No barangay totals are available.'}
+                                </td>
+                              </tr>
+                            ) : filteredNagaBarangaysBudget.map((bg, idx) => {
                                 const utilizationValue = bg.allocated > 0 ? (bg.actual / bg.allocated) * 100 : 0;
                                 const util = utilizationValue.toFixed(1);
                                 const status = utilizationValue > 100
@@ -5357,7 +5435,6 @@ export default function OfficialPages({
                                       {bg.barangay}
                                       {isCurrent && <span className="px-1.5 py-0.5 bg-[#091d64] text-white rounded text-[8px] uppercase">Your Barangay</span>}
                                     </td>
-                                    <td className="px-5 py-3 text-slate-600 whitespace-nowrap">{bg.chairperson}</td>
                                     <td className="px-5 py-3 text-right font-mono text-slate-800 whitespace-nowrap">{'\u20B1'}{Number(bg.allocated || 0).toLocaleString()}</td>
                                     <td className="px-5 py-3 text-right font-mono text-emerald-600 font-bold whitespace-nowrap">{'\u20B1'}{Number(bg.actual || 0).toLocaleString()}</td>
                                     <td className="px-5 py-3 text-right font-mono font-black text-[#091d64] whitespace-nowrap">{util}%</td>
