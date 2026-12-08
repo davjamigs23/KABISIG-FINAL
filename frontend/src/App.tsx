@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { createClient } from '@supabase/supabase-js';
 import kabisigApi from './lib/api';
 import { formatPhilippineDate, getPhilippineDateString } from './lib/dateUtils';
 import { DEFAULT_BARANGAY_LOGOS } from './data';
@@ -248,6 +249,48 @@ function AppContent() {
       window.clearInterval(intervalId);
       window.removeEventListener('focus', refreshNotifications);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [currentRole, currentUser?.id, officialSetupRequired]);
+
+  useEffect(() => {
+    if (officialSetupRequired || !currentRole || currentRole === 'Viewer' || !currentUser?.id) return;
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    const accessToken = kabisigApi.getToken();
+    if (!url || !anonKey || !accessToken) return;
+
+    const client = createClient(url, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    client.realtime.setAuth(accessToken);
+    let isMounted = true;
+    const channel = client
+      .channel(`user-notifications-${currentUser.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'notifications',
+          filter: `user_id=eq.${currentUser.id}`,
+        },
+        () => {
+          void kabisigApi.getNotifications().then(items => {
+            if (isMounted) setNotifications(items);
+          }).catch(error => {
+            if (isMounted) console.warn('Unable to refresh notifications after a realtime update:', error);
+          });
+        },
+      )
+      .subscribe((status, error) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.error('Notification Realtime subscription failed:', error || status);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+      void client.removeChannel(channel);
     };
   }, [currentRole, currentUser?.id, officialSetupRequired]);
 

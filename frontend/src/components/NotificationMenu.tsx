@@ -73,7 +73,12 @@ export default function NotificationMenu({
     const type = String(item.notification_type || item.type || '').toUpperCase();
     const isBudgetExceeded = type === 'BUDGET_EXCEEDED';
 
-    if (r.includes('super') && isBudgetExceeded) return true;
+    if (isBudgetExceeded && (
+      r.includes('super')
+      || r.includes('treasurer')
+      || r.includes('chair')
+      || r.includes('barangay admin')
+    )) return true;
 
     // BLOCK all generic system alerts and budget alerts
     if (text.includes('budget') || text.includes('expense') || text.includes('invoice') || text.includes('financial') || text.includes('alert') || text.includes('no pending validations') || text.includes('no overspending detected')) return false;
@@ -97,6 +102,11 @@ export default function NotificationMenu({
         return link.includes('user') || link.includes('registration') || text.includes('registration') || text.includes('compliance') || text.includes('approval') || text.includes('pending');
     }
     return false;
+  }).sort((left: any, right: any) => {
+    const leftCreatedAt = Date.parse(String(left.created_at || ''));
+    const rightCreatedAt = Date.parse(String(right.created_at || ''));
+    return (Number.isFinite(rightCreatedAt) ? rightCreatedAt : 0)
+      - (Number.isFinite(leftCreatedAt) ? leftCreatedAt : 0);
   });
 
   const unreadCount = filteredItems.filter((item: any) => !item.is_read && !locallyReadIds.has(item.id)).length;
