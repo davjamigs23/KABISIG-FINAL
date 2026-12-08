@@ -222,14 +222,19 @@ router.get(
       aip_reference: program?.aip_reference || null,
     };
   });
-  const totalAllocated = budgets?.reduce((acc, b) => acc + Number(b.allocated_amount), 0) || 0;
-  const totalRemaining = budgets?.reduce((acc, b) => acc + Number(b.remaining_amount), 0) || 0;
+  const programBudgets = (budgets || []).filter((budget) => {
+    const category = String(budget.category || '').trim().toLowerCase();
+    return category !== 'general youth development fund' && !['heha', 'aaaa'].includes(category);
+  });
+  const totalAllocated = programBudgets.reduce((acc, budget) => acc + Number(budget.allocated_amount || 0), 0);
+  const totalRemaining = programBudgets.reduce((acc, budget) => acc + Number(budget.remaining_amount || 0), 0);
   const totalSpent = totalAllocated - totalRemaining;
   const utilizationRate = totalAllocated > 0 ? round2((totalSpent / totalAllocated) * 100) : 0;
   const totalBudgetLimit = (barangays || []).reduce((sum, barangay) => {
     if (fiscal_year && Number(barangay.active_fiscal_year) !== Number(fiscal_year)) return sum;
     return sum + (Number(barangay.allocated_budget) || 0);
   }, 0);
+  const remainingBalance = totalBudgetLimit - totalAllocated - totalSpent;
 
   sendSuccess(
     res,
@@ -239,6 +244,7 @@ router.get(
         total_allocated: round2(totalAllocated),
         total_remaining: round2(totalRemaining),
         total_spent: round2(totalSpent),
+        remaining_balance: round2(remainingBalance),
         utilization_rate_pct: utilizationRate,
       },
       budgets: budgetsWithAipReference,

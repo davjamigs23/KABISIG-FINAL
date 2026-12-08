@@ -1307,19 +1307,17 @@ export default function OfficialPages({
     })
     .reduce((sum: number, expense: any) =>
       sum + Number(expense.gross_amount ?? expense.amount ?? 0), 0);
-  const remainingCash = totalBarangayBudget - totalSpentExpenses;
-  const budgetUtilizationRate = totalBarangayBudget > 0
-    ? (totalSpentExpenses / totalBarangayBudget) * 100
-    : 0;
   const allocatedToPrograms = budgetOptions
     .filter((budget: any) => {
       const category = String(budget.category || '').trim().toLowerCase();
       return category !== 'general youth development fund' && !['heha', 'aaaa'].includes(category);
     })
     .reduce((sum: number, budget: any) => sum + Number(budget.allocated_amount || 0), 0);
-  const remainingSkBudget = totalBarangayBudget
-    - budgetOptions.reduce((sum: number, budget: any) => sum + (Number(budget.allocated_amount) || 0), 0)
-    - totalSpentExpenses;
+  const remainingCash = totalBarangayBudget - allocatedToPrograms - totalSpentExpenses;
+  const remainingSkBudget = remainingCash;
+  const budgetUtilizationRate = totalBarangayBudget > 0
+    ? (totalSpentExpenses / totalBarangayBudget) * 100
+    : 0;
 
   // --- ACTIONS HANDLERS ---
   const handlePublishProgram = async () => {
