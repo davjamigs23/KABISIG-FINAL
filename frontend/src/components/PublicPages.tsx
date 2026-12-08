@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { getPhilippineDateString } from '../lib/dateUtils';
-import { YOUTH_SECTOR_OPTIONS } from '../lib/youthSectorOptions';
 // Logo served from /public/icon.png (single source of truth)
 import { 
   Building, 
@@ -133,13 +132,18 @@ function calculateAgeFromISODate(value: string): number {
   return age;
 }
 
-function getSuggestedYouthSector(employmentStatus: string, educationStatus: string, currentSector: string): string {
-  if (employmentStatus === 'Student') return 'In-School Youth';
-  if (employmentStatus === 'Unemployed' && educationStatus === 'High School') {
-    return 'Out-of-School Youth';
+function classifyYouthSector(employmentStatus: string): 'In-School Youth' | 'Working Youth' | 'Out-of-School Youth' | null {
+  switch (employmentStatus) {
+    case 'Student':
+      return 'In-School Youth';
+    case 'Employed':
+      return 'Working Youth';
+    case 'Unemployed':
+    case 'Self-Employed':
+      return 'Out-of-School Youth';
+    default:
+      return null;
   }
-  if (currentSector === 'In-School Youth' || currentSector === 'Out-of-School Youth') return '';
-  return currentSector;
 }
 
 function createInitialSignUpForm() {
@@ -160,7 +164,6 @@ function createInitialSignUpForm() {
     educationalLevel: 'College' as any,
     course: '',
     year: '',
-    youthSector: '',
     scholarStatus: 'Non-Scholar' as 'Scholar' | 'Non-Scholar',
     scholarshipSource: '' as '' | 'Government' | 'Private' | 'Academic' | 'NGO' | 'Other',
     scholarshipSourceDetail: '',
@@ -282,11 +285,9 @@ export default function PublicPages({
   const [customError, setCustomError] = useState<string | null>(null);
   const [birthdateError, setBirthdateError] = useState('');
   const [signUpForm, setSignUpForm] = useState(createInitialSignUpForm);
-  const [youthSectorManuallySet, setYouthSectorManuallySet] = useState(false);
   const [idImagePreviewUrls, setIdImagePreviewUrls] = useState({ front: '', back: '' });
   const resetSignUpState = useCallback(() => {
     setSignUpForm(createInitialSignUpForm());
-    setYouthSectorManuallySet(false);
     setSignUpStep(1);
     setSignUpBarangayId('');
     setCustomError(null);
@@ -515,13 +516,19 @@ export default function PublicPages({
       setSignUpStep(1);
       return;
     }
-    if (!signUpForm.educational_status || !signUpForm.course.trim() || !signUpForm.school.trim() || !signUpForm.employment_status || !signUpForm.youthSector) {
-      showPopup("Please go back to Step 3 and complete the education, employment, and youth sector fields.");
+    if (!signUpForm.educational_status || !signUpForm.course.trim() || !signUpForm.school.trim() || !signUpForm.employment_status) {
+      showPopup("Please go back to Step 3 and complete the education, course/program, school, and employment fields.");
       setSignUpStep(3);
       return;
     }
     if (!signUpForm.educational_status || !signUpForm.employment_status) {
       showPopup("Please go back to Step 3 and fill out Educational Attainment and Employment Status.");
+      setSignUpStep(3);
+      return;
+    }
+    const youthSector = classifyYouthSector(signUpForm.employment_status);
+    if (!youthSector) {
+      showPopup('Please select a valid Employment Status.');
       setSignUpStep(3);
       return;
     }
@@ -684,13 +691,13 @@ export default function PublicPages({
           scholarship_source_detail: signUpForm.scholarshipSource === 'Other' ? signUpForm.scholarshipSourceDetail.trim() : '',
           civil_status: signUpForm.civil_status || 'Single',
           marital_status: signUpForm.civil_status || 'Single',
-          is_pwd: signUpForm.is_pwd || signUpForm.youthSector === 'Youth with Special Needs / PWD',
-          is_solo_parent: signUpForm.is_solo_parent || signUpForm.youthSector === 'Solo Parent Youth',
+          is_pwd: signUpForm.is_pwd,
+          is_solo_parent: signUpForm.is_solo_parent,
           is_registered_voter: signUpForm.is_registered_voter,
           privacy_consent: signUpForm.privacy_consent,
           id_type: signUpForm.idFrontFile ? signUpForm.idType : undefined,
           id_number: signUpForm.idFrontFile ? signUpForm.idNumber.trim() : undefined,
-          youth_sector: signUpForm.youthSector,
+          youth_sector: youthSector,
           course: signUpForm.course,
           school: signUpForm.school,
           year: signUpForm.year,
@@ -1402,16 +1409,7 @@ export default function PublicPages({
                     <div className="space-y-4">
                       <div>
                         <label className="block text-xs font-bold text-slate-700 mb-1.5 font-sans">Educational Attainment <span className="text-red-500">*</span></label>
-<select value={signUpForm.educational_status || ''} onChange={(e) => {
-  const educationalStatus = e.target.value;
-  setSignUpForm(previous => ({
-    ...previous,
-    educational_status: educationalStatus,
-    youthSector: youthSectorManuallySet
-      ? previous.youthSector
-      : getSuggestedYouthSector(previous.employment_status, educationalStatus, previous.youthSector),
-  }));
-}} className="w-full pl-3 pr-8 py-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none appearance-none cursor-pointer" required>
+<select value={signUpForm.educational_status || ''} onChange={(e) => setSignUpForm({...signUpForm, educational_status: e.target.value})} className="w-full pl-3 pr-8 py-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none appearance-none cursor-pointer" required>
   <option value="" disabled>Select Educational Level</option>
   <option value="Elementary">Elementary</option>
   <option value="High School">High School (Junior/Senior)</option>
@@ -1428,37 +1426,12 @@ export default function PublicPages({
                 <input type="text" value={signUpForm.school || ''} onChange={(e) => setSignUpForm({...signUpForm, school: e.target.value})} placeholder="" className="w-full pl-3 pr-8 py-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none" required />
 
 <label className="block text-xs font-bold text-slate-700 mb-1.5 font-sans mt-4">Employment Status <span className="text-red-500">*</span></label>
-<select value={signUpForm.employment_status || ''} onChange={(e) => {
-  const employmentStatus = e.target.value;
-  setSignUpForm(previous => ({
-    ...previous,
-    employment_status: employmentStatus,
-    youthSector: youthSectorManuallySet
-      ? previous.youthSector
-      : getSuggestedYouthSector(employmentStatus, previous.educational_status, previous.youthSector),
-  }));
-}} className="w-full pl-3 pr-8 py-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none appearance-none cursor-pointer" required>
+<select value={signUpForm.employment_status || ''} onChange={(e) => setSignUpForm({...signUpForm, employment_status: e.target.value})} className="w-full pl-3 pr-8 py-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none appearance-none cursor-pointer" required>
   <option value="" disabled>Select Employment Status</option>
   <option value="Student">Student</option>
   <option value="Employed">Employed</option>
   <option value="Self-Employed">Self-Employed</option>
   <option value="Unemployed">Unemployed</option>
-</select>
-
-<label className="block text-xs font-bold text-slate-700 mb-1.5 font-sans mt-4">Youth Sector <span className="text-red-500">*</span></label>
-<select
-  value={signUpForm.youthSector}
-  onChange={(e) => {
-    setYouthSectorManuallySet(true);
-    setSignUpForm(previous => ({ ...previous, youthSector: e.target.value }));
-  }}
-  className="w-full pl-3 pr-8 py-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none appearance-none cursor-pointer"
-  required
->
-  <option value="" disabled>Select Youth Sector</option>
-  {YOUTH_SECTOR_OPTIONS.map((option) => (
-    <option key={option.value} value={option.value}>{option.label}</option>
-  ))}
 </select>
 
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 font-sans mt-4">Year Level <span className="text-red-500">*</span></label>
@@ -1514,7 +1487,15 @@ export default function PublicPages({
   <option value="Separated">Separated</option>
 </select>
 
-<div className="mt-5">
+<div className="mt-5 flex flex-wrap gap-x-6 gap-y-3">
+  <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+    <input type="checkbox" checked={signUpForm.is_pwd} onChange={e => setSignUpForm({...signUpForm, is_pwd: e.target.checked})} className="w-4 h-4 rounded border-slate-300 text-[#091d64] focus:ring-[#091d64]" />
+    Person with Disability (PWD)
+  </label>
+  <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+    <input type="checkbox" checked={signUpForm.is_solo_parent} onChange={e => setSignUpForm({...signUpForm, is_solo_parent: e.target.checked})} className="w-4 h-4 rounded border-slate-300 text-[#091d64] focus:ring-[#091d64]" />
+    Solo Parent
+  </label>
   <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
     <input type="checkbox" checked={signUpForm.is_registered_voter} onChange={e => setSignUpForm({...signUpForm, is_registered_voter: e.target.checked})} className="w-4 h-4 rounded border-slate-300 text-[#091d64] focus:ring-[#091d64]" />
     Registered Voter
@@ -1800,13 +1781,13 @@ export default function PublicPages({
                           if (!signUpForm.guardianContact.trim()) { showPopup('Parent or guardian contact number is required.'); return; }
                         }
                         if (signUpStep === 3) {
-                          if (!signUpForm.educational_status.trim() || !signUpForm.course.trim() || !signUpForm.school.trim() || !signUpForm.employment_status.trim() || !signUpForm.youthSector) { showPopup('Education, course/program, school, employment status, and youth sector are required.'); return; }
+                          if (!signUpForm.educational_status.trim() || !signUpForm.course.trim() || !signUpForm.school.trim() || !signUpForm.employment_status.trim()) { showPopup('Education, course/program, school, and employment status are required.'); return; }
                         }
                         setSignUpStep(signUpStep + 1);
                       }}
                       disabled={
                         (signUpStep === 1 && (!signUpForm.birthdate || calculateAgeFromISODate(signUpForm.birthdate) < 15 || calculateAgeFromISODate(signUpForm.birthdate) > 30))
-                        || (signUpStep === 3 && (!signUpForm.educational_status.trim() || !signUpForm.course.trim() || !signUpForm.school.trim() || !signUpForm.employment_status.trim() || !signUpForm.youthSector))
+                        || (signUpStep === 3 && (!signUpForm.educational_status.trim() || !signUpForm.course.trim() || !signUpForm.school.trim() || !signUpForm.employment_status.trim()))
                       }
                       className="w-full mt-4 py-3 bg-[#091d64] hover:bg-[#061344] text-white font-bold rounded-lg shadow-sm transition-all active:scale-[0.99] text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
                     >
