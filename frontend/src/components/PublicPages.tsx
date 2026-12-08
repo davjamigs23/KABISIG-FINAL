@@ -133,6 +133,15 @@ function calculateAgeFromISODate(value: string): number {
   return age;
 }
 
+function getSuggestedYouthSector(employmentStatus: string, educationStatus: string, currentSector: string): string {
+  if (employmentStatus === 'Student') return 'In-School Youth';
+  if (employmentStatus === 'Unemployed' && educationStatus === 'High School') {
+    return 'Out-of-School Youth';
+  }
+  if (currentSector === 'In-School Youth' || currentSector === 'Out-of-School Youth') return '';
+  return currentSector;
+}
+
 function createInitialSignUpForm() {
   return {
     firstName: '',
@@ -273,9 +282,11 @@ export default function PublicPages({
   const [customError, setCustomError] = useState<string | null>(null);
   const [birthdateError, setBirthdateError] = useState('');
   const [signUpForm, setSignUpForm] = useState(createInitialSignUpForm);
+  const [youthSectorManuallySet, setYouthSectorManuallySet] = useState(false);
   const [idImagePreviewUrls, setIdImagePreviewUrls] = useState({ front: '', back: '' });
   const resetSignUpState = useCallback(() => {
     setSignUpForm(createInitialSignUpForm());
+    setYouthSectorManuallySet(false);
     setSignUpStep(1);
     setSignUpBarangayId('');
     setCustomError(null);
@@ -673,8 +684,8 @@ export default function PublicPages({
           scholarship_source_detail: signUpForm.scholarshipSource === 'Other' ? signUpForm.scholarshipSourceDetail.trim() : '',
           civil_status: signUpForm.civil_status || 'Single',
           marital_status: signUpForm.civil_status || 'Single',
-          is_pwd: signUpForm.is_pwd || false,
-          is_solo_parent: signUpForm.is_solo_parent || false,
+          is_pwd: signUpForm.is_pwd || signUpForm.youthSector === 'Youth with Special Needs / PWD',
+          is_solo_parent: signUpForm.is_solo_parent || signUpForm.youthSector === 'Solo Parent Youth',
           is_registered_voter: signUpForm.is_registered_voter,
           privacy_consent: signUpForm.privacy_consent,
           id_type: signUpForm.idFrontFile ? signUpForm.idType : undefined,
@@ -1391,7 +1402,16 @@ export default function PublicPages({
                     <div className="space-y-4">
                       <div>
                         <label className="block text-xs font-bold text-slate-700 mb-1.5 font-sans">Educational Attainment <span className="text-red-500">*</span></label>
-<select value={signUpForm.educational_status || ''} onChange={(e) => setSignUpForm({...signUpForm, educational_status: e.target.value})} className="w-full pl-3 pr-8 py-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none appearance-none cursor-pointer" required>
+<select value={signUpForm.educational_status || ''} onChange={(e) => {
+  const educationalStatus = e.target.value;
+  setSignUpForm(previous => ({
+    ...previous,
+    educational_status: educationalStatus,
+    youthSector: youthSectorManuallySet
+      ? previous.youthSector
+      : getSuggestedYouthSector(previous.employment_status, educationalStatus, previous.youthSector),
+  }));
+}} className="w-full pl-3 pr-8 py-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none appearance-none cursor-pointer" required>
   <option value="" disabled>Select Educational Level</option>
   <option value="Elementary">Elementary</option>
   <option value="High School">High School (Junior/Senior)</option>
@@ -1408,7 +1428,16 @@ export default function PublicPages({
                 <input type="text" value={signUpForm.school || ''} onChange={(e) => setSignUpForm({...signUpForm, school: e.target.value})} placeholder="" className="w-full pl-3 pr-8 py-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none" required />
 
 <label className="block text-xs font-bold text-slate-700 mb-1.5 font-sans mt-4">Employment Status <span className="text-red-500">*</span></label>
-<select value={signUpForm.employment_status || ''} onChange={(e) => setSignUpForm({...signUpForm, employment_status: e.target.value})} className="w-full pl-3 pr-8 py-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none appearance-none cursor-pointer" required>
+<select value={signUpForm.employment_status || ''} onChange={(e) => {
+  const employmentStatus = e.target.value;
+  setSignUpForm(previous => ({
+    ...previous,
+    employment_status: employmentStatus,
+    youthSector: youthSectorManuallySet
+      ? previous.youthSector
+      : getSuggestedYouthSector(employmentStatus, previous.educational_status, previous.youthSector),
+  }));
+}} className="w-full pl-3 pr-8 py-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none appearance-none cursor-pointer" required>
   <option value="" disabled>Select Employment Status</option>
   <option value="Student">Student</option>
   <option value="Employed">Employed</option>
@@ -1419,7 +1448,10 @@ export default function PublicPages({
 <label className="block text-xs font-bold text-slate-700 mb-1.5 font-sans mt-4">Youth Sector <span className="text-red-500">*</span></label>
 <select
   value={signUpForm.youthSector}
-  onChange={(e) => setSignUpForm(previous => ({ ...previous, youthSector: e.target.value }))}
+  onChange={(e) => {
+    setYouthSectorManuallySet(true);
+    setSignUpForm(previous => ({ ...previous, youthSector: e.target.value }));
+  }}
   className="w-full pl-3 pr-8 py-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none appearance-none cursor-pointer"
   required
 >
@@ -1482,15 +1514,7 @@ export default function PublicPages({
   <option value="Separated">Separated</option>
 </select>
 
-<div className="mt-5 flex gap-6">
-  <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
-    <input type="checkbox" checked={signUpForm.is_pwd || false} onChange={e => setSignUpForm({...signUpForm, is_pwd: e.target.checked})} className="w-4 h-4 rounded border-slate-300 text-[#091d64] focus:ring-[#091d64]" />
-    Person with Disability (PWD)
-  </label>
-  <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
-    <input type="checkbox" checked={signUpForm.is_solo_parent || false} onChange={e => setSignUpForm({...signUpForm, is_solo_parent: e.target.checked})} className="w-4 h-4 rounded border-slate-300 text-[#091d64] focus:ring-[#091d64]" />
-    Solo Parent
-  </label>
+<div className="mt-5">
   <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
     <input type="checkbox" checked={signUpForm.is_registered_voter} onChange={e => setSignUpForm({...signUpForm, is_registered_voter: e.target.checked})} className="w-4 h-4 rounded border-slate-300 text-[#091d64] focus:ring-[#091d64]" />
     Registered Voter
