@@ -136,6 +136,20 @@ function getStandardCategory(cat: string): string {
   return cat;
 }
 
+function createEmptyProgramForm() {
+  return {
+    title: '',
+    description: '',
+    category: '' as Program['category'],
+    startDate: '',
+    endDate: '',
+    location: '',
+    maxParticipants: 0,
+    budgetAllocation: null as number | null,
+    aipReference: '',
+    status: 'Upcoming' as 'Draft' | 'Published' | 'Upcoming' | 'Ongoing' | 'Completed',
+  };
+}
 
 function createAnnouncementStorageClient(accessToken: string) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -224,6 +238,7 @@ export default function BarangayAdminPages({
   const [isBulkReviewingYouth, setIsBulkReviewingYouth] = useState(false);
   const [confirmMsg, setConfirmMsg] = useState<PopupMessage | null>(null);
   const [pubmatFile, setPubmatFile] = useState<File | null>(null);
+  const programImageInputRef = useRef<HTMLInputElement | null>(null);
   const [activeMenu, setActiveMenu] = useState<
     'dashboard' | 'youth' | 'programs' | 'budget' | 'documents' | 'reports' | 'announcements' | 'audit' | 'calendar' | 'facebook_sync' | 'settings' | 'profile'
    | 'profile' | 'inventory' | 'restrictions'>('dashboard');
@@ -816,18 +831,28 @@ export default function BarangayAdminPages({
       });
     return () => { cancelled = true; };
   }, [viewingProgram?.id]);
-  const [newProgForm, setNewProgForm] = useState({
-    title: '',
-    description: '',
-    category: '' as Program['category'],
-    startDate: '',
-    endDate: '',
-    location: '',
-    maxParticipants: 0,
-    budgetAllocation: null as number | null,
-    aipReference: '',
-    status: 'Upcoming' as 'Draft' | 'Published' | 'Upcoming' | 'Ongoing' | 'Completed'
-  });
+  const [newProgForm, setNewProgForm] = useState(createEmptyProgramForm);
+  const [pubmatPreviewUrl, setPubmatPreviewUrl] = useState<string | null>(null);
+  const resetProgramForm = () => {
+    setNewProgForm(createEmptyProgramForm());
+    setPubmatFile(null);
+    setLightboxImg(null);
+    if (programImageInputRef.current) programImageInputRef.current.value = '';
+  };
+  const closeProgramEditor = () => {
+    resetProgramForm();
+    setEditingProgram(null);
+    setShowCreateProgDrawer(false);
+  };
+  useEffect(() => {
+    if (!pubmatFile) {
+      setPubmatPreviewUrl(null);
+      return;
+    }
+    const previewUrl = URL.createObjectURL(pubmatFile);
+    setPubmatPreviewUrl(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [pubmatFile]);
 
   const [budgetYear, setBudgetYear] = useState(String(currentBarangay?.active_fiscal_year || new Date().getFullYear()));
   const [availableYears, setAvailableYears] = useState<number[]>([new Date().getFullYear()]);
@@ -1740,46 +1765,39 @@ export default function BarangayAdminPages({
       registeredCount: 0
     };
 
-    if (editingProgram) {
-      void onUpdateProgram(createdProg).then(success => {
-        if (success) {
-          setProgramNotice({ type: 'success', text: `"${createdProg.title}" updated successfully.` });
-          setEditingProgram(null);
-          setShowCreateProgDrawer(false);
-          setTimeout(() => setProgramNotice(null), 5000);
-        } else {
-          setProgramNotice({ type: 'error', text: 'Failed to update program. Please check the details and try again.' });
-        }
-      });
-    } else {
-      void onCreateProgram(createdProg as any).then(success => {
-        if (success) {
-          setPopupMsg({
-            title: 'Program Published',
-            text: `"${createdProg.title}" has been successfully created.`,
-            type: 'success'
-          });
-          setProgramNotice({ type: 'success', text: `"${createdProg.title}" created successfully.` });
-          setShowCreateProgDrawer(false);
-          setTimeout(() => setProgramNotice(null), 5000);
-        } else {
-          setProgramNotice({ type: 'error', text: 'Failed to create program. Please check the details and try again.' });
-        }
+    try {
+      const isEditing = Boolean(editingProgram);
+      const success = isEditing
+        ? await onUpdateProgram(createdProg)
+        : await onCreateProgram(createdProg as any);
+      if (!success) {
+        setProgramNotice({
+          type: 'error',
+          text: isEditing
+            ? 'Failed to update program. Please check the details and try again.'
+            : 'Failed to create program. Please check the details and try again.',
+        });
+        return;
+      }
+
+      if (isEditing) {
+        setProgramNotice({ type: 'success', text: `"${createdProg.title}" updated successfully.` });
+      } else {
+        setPopupMsg({
+          title: 'Program Published',
+          text: `"${createdProg.title}" has been successfully created.`,
+          type: 'success'
+        });
+        setProgramNotice({ type: 'success', text: `"${createdProg.title}" created successfully.` });
+      }
+      closeProgramEditor();
+      window.setTimeout(() => setProgramNotice(null), 5000);
+    } catch (error) {
+      setProgramNotice({
+        type: 'error',
+        text: error instanceof Error ? error.message : 'Program could not be saved. Please try again.',
       });
     }
-    
-    setNewProgForm({
-      title: '',
-      description: '',
-      category: '' as Program['category'],
-      startDate: '',
-      endDate: '',
-      location: '',
-      maxParticipants: 0,
-      budgetAllocation: null,
-      aipReference: '',
-      status: 'Upcoming'
-    });
   };
 
   const calendarStart = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
@@ -1804,9 +1822,9 @@ export default function BarangayAdminPages({
   });
   const openProgramEditor = (program?: Program, mode: 'edit' | 'view' = 'edit') => {
     if (mode === 'view' && program) { setViewingProgram(program); return; }
+    resetProgramForm();
     if (!program) {
       setEditingProgram(null);
-      setNewProgForm(previous => ({ ...previous, title: '', description: '', startDate: '', endDate: '', location: '', maxParticipants: 0, budgetAllocation: null }));
     } else {
       setEditingProgram(program);
       setNewProgForm({
@@ -3026,12 +3044,13 @@ return (
                 </div>
 
                 {showCreateProgDrawer && (
-                  <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm" onClick={() => setShowCreateProgDrawer(false)}>
+                  <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm" onClick={closeProgramEditor}>
                     <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-100 bg-white p-6 shadow-2xl max-w-[95vw] md:max-w-2xl" onClick={event => event.stopPropagation()}>
                     <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
                       <h4 className="text-sm font-extrabold text-slate-800 uppercase tracking-wider">{editingProgram ? 'Edit Program' : 'Create New Program'}</h4>
                       <button 
-                        onClick={() => setShowCreateProgDrawer(false)}
+                        type="button"
+                        onClick={closeProgramEditor}
                         className="p-1 hover:bg-slate-50 text-slate-400 hover:text-slate-600 max-w-md whitespace-normal break-words rounded-lg cursor-pointer"
                       >
                         <X className="w-4 h-4" />
@@ -3110,17 +3129,17 @@ return (
 
                       <div className="mb-4">
   <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Upload Pubmat / Event Poster</label>
-  <input type="file" accept="image/*" onChange={(e) => setPubmatFile(e.target.files?.[0] || null)} className="block w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-[#091d64] file:text-white hover:file:bg-blue-900 cursor-pointer" />
-  {pubmatFile && (
+  <input ref={programImageInputRef} type="file" accept="image/*" onChange={(e) => setPubmatFile(e.target.files?.[0] || null)} className="block w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-[#091d64] file:text-white hover:file:bg-blue-900 cursor-pointer" />
+  {pubmatFile && pubmatPreviewUrl && (
     <div className="mt-2">
       <p className="text-[10px] font-bold uppercase text-emerald-600 mb-1">✅ Preview: {pubmatFile.name}</p>
-      <img src={URL.createObjectURL(pubmatFile)} alt="Pubmat preview" className="max-h-48 rounded-lg border border-slate-200 object-contain cursor-pointer" onClick={() => setLightboxImg(URL.createObjectURL(pubmatFile!))} />
+      <img src={pubmatPreviewUrl} alt="Pubmat preview" className="max-h-48 rounded-lg border border-slate-200 object-contain cursor-pointer" onClick={() => setLightboxImg(pubmatPreviewUrl)} />
     </div>
   )}
 </div>
                       {/* Sticky Footer */}
                       <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 sticky bottom-0 bg-white">
-                        <button type="button" onClick={() => { setPubmatFile(null); setShowCreateProgDrawer(false); }} className="h-10 px-6 text-xs border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 font-bold cursor-pointer transition-colors">Cancel</button>
+                        <button type="button" onClick={closeProgramEditor} className="h-10 px-6 text-xs border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 font-bold cursor-pointer transition-colors">Cancel</button>
                         <button type="submit" className="h-10 px-6 text-xs bg-[#091d64] hover:bg-[#061344] text-white rounded-lg font-bold cursor-pointer transition-colors shadow-sm">{editingProgram ? 'Save Changes' : 'Create Program'}</button>
                       </div>
                     </form>
