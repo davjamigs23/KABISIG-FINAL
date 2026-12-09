@@ -484,6 +484,7 @@ export default function YouthPages({
   });
   const [localFeedback, setLocalFeedback] = useState<FeedbackRecord[]>(feedback);
   const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
+  const feedbackSubmitInFlightRef = useRef(false);
   const [feedbackNotice, setFeedbackNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [showSpamSuspensionModal, setShowSpamSuspensionModal] = useState(false);
   useEffect(() => {
@@ -866,10 +867,12 @@ export default function YouthPages({
   };
   const handleFeedbackFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (feedbackSubmitInFlightRef.current) return;
     if (!feedbackForm.title.trim() || !feedbackForm.content.trim()) {
       setFeedbackNotice({ type: 'error', text: 'Please fill out all feedback fields.' });
       return;
     }
+    feedbackSubmitInFlightRef.current = true;
     setIsSubmittingFeedback(true);
     setFeedbackNotice(null);
     try {
@@ -935,6 +938,7 @@ export default function YouthPages({
       const _msg = error.message || 'Feedback could not be saved.';
       setFeedbackNotice({ type: 'error', text: _msg });
     } finally {
+      feedbackSubmitInFlightRef.current = false;
       setIsSubmittingFeedback(false);
     }
   };
@@ -2308,7 +2312,7 @@ export default function YouthPages({
                           required
                         />
                       </div>
-                      <button type="submit" disabled={isSubmittingFeedback} className="w-full py-3 bg-[#091d64] text-white font-extrabold rounded-xl text-xs hover:bg-[#122878] transition-all transform active:scale-[0.98] cursor-pointer disabled:opacity-60">
+                      <button type="submit" disabled={isSubmittingFeedback} className="w-full py-3 bg-[#091d64] text-white font-extrabold rounded-xl text-xs hover:bg-[#122878] transition-all transform active:scale-[0.98] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50">
                         {isSubmittingFeedback ? 'Submitting...' : 'Submit Official Feedback'}
                       </button>
                     </form>

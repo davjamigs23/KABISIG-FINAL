@@ -195,6 +195,37 @@ router.post(
     return;
   }
 
+  const duplicateWindowStart = new Date(Date.now() - 5_000).toISOString();
+  const { data: recentDuplicate, error: duplicateLookupError } = await supabaseAdmin
+    .from('feedback')
+    .select('id, user_id, is_anonymous, subject, message, category, sentiment, status, created_at')
+    .eq('user_id', user.id)
+    .eq('tenant_id', user.tenant_id)
+    .eq('subject', subject)
+    .eq('message', message)
+    .eq('category', category)
+    .eq('is_anonymous', is_anonymous)
+    .gte('created_at', duplicateWindowStart)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (duplicateLookupError) {
+    sendError(res, `Failed to check for duplicate feedback: ${duplicateLookupError.message}`, 500);
+    return;
+  }
+  if (recentDuplicate) {
+    sendSuccess(
+      res,
+      {
+        feedback: recentDuplicate,
+        sentiment_analysis: { sentiment: recentDuplicate.sentiment },
+      },
+      'This feedback was already submitted.'
+    );
+    return;
+  }
+
   const textToAnalyze = `${subject} ${message}`;
   const violationType = getModerationViolationType(textToAnalyze);
   const isModerationViolation = violationType !== null;

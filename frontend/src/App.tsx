@@ -2014,7 +2014,7 @@ function AppContent() {
           announcements={announcements.filter(announcement => announcement.status === 'published')}
           tenants={tenants}
           pollsError={pollsError}
-          onSubmitFeedback={(feed) => setFeedback(prev => [feed, ...prev])}
+          onSubmitFeedback={(feed) => setFeedback(prev => [feed, ...prev.filter(item => item.id !== feed.id)])}
           onVoteResolution={handleVoteResolution}
           onRegisterProgram={handleRegisterProgram}
           onUpdateYouthProfile={(updated) => {
