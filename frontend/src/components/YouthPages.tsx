@@ -2416,14 +2416,36 @@ export default function YouthPages({
                 </div>
                 
                 <div className="space-y-4">
-                  {announcements.filter(announcement => announcement.status === 'published').map(announcement => (
+                  {announcements.filter(announcement => announcement.status === 'published').map(announcement => {
+                    const announcementImageUrls = announcement.imageUrls?.length
+                      ? announcement.imageUrls
+                      : announcement.imageUrl ? [announcement.imageUrl] : [];
+                    return (
                     <article key={announcement.id} className="rounded-xl border border-slate-100 bg-white p-5 shadow-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="rounded border border-blue-100 bg-blue-50 px-2.5 py-0.5 text-[10px] font-bold uppercase text-blue-700">{announcement.category}</span>
                         <span className="text-[10px] font-semibold text-slate-400">{announcement.datePosted}</span>
                       </div>
                       <h4 className="mt-3 text-sm font-black leading-tight text-slate-900">{announcement.title}</h4>
-                      {announcement.imageUrl && <img src={announcement.imageUrl} alt={`Pubmat for ${announcement.title}`} onClick={() => setZoomImage(announcement.imageUrl || null)} className="mt-3 max-h-80 w-full rounded-lg border border-slate-200 bg-white object-contain cursor-pointer hover:opacity-90 transition-opacity" />}
+                      {announcementImageUrls.length > 0 && (
+                        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          {announcementImageUrls.map((imageUrl, index) => (
+                            <button
+                              key={`${announcement.id}-image-${index}`}
+                              type="button"
+                              onClick={() => setZoomImage(imageUrl)}
+                              className="overflow-hidden rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#091d64]"
+                              aria-label={`View image ${index + 1} for ${announcement.title}`}
+                            >
+                              <img
+                                src={imageUrl}
+                                alt={`Pubmat ${index + 1} for ${announcement.title}`}
+                                className="h-56 w-full object-contain transition-opacity hover:opacity-90"
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       <div className="mt-3 space-y-1.5 text-xs text-slate-600">
                         {announcement.what && <p><strong className="text-slate-800">What:</strong> {announcement.what}</p>}
                         {announcement.where && <p><strong className="text-slate-800">Where:</strong> {announcement.where}</p>}
@@ -2439,7 +2461,8 @@ export default function YouthPages({
                         {announcement.barangay && <span> &middot; {announcement.barangay}</span>}
                       </div>
                     </article>
-                  ))}
+                    );
+                  })}
                   {announcements.filter(announcement => announcement.status === 'published').length === 0 && (
                     <p className="py-8 text-center text-xs font-semibold text-slate-400">No published announcements for your Barangay yet.</p>
                   )}

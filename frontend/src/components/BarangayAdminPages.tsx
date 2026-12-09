@@ -1254,11 +1254,13 @@ export default function BarangayAdminPages({
   const [annContent, setAnnContent] = useState('');
   const [annHashtags, setAnnHashtags] = useState('');
   const [announcementImages, setAnnouncementImages] = useState<Array<{ file: File | null; preview: string; path: string }>>([]);
+  const [selectedAnnouncementFileNames, setSelectedAnnouncementFileNames] = useState<string[]>([]);
   const [annImageUploading, setAnnImageUploading] = useState(false);
   const annImageUploadRequestRef = useRef(0);
   useEffect(() => {
     if (activeMenu !== 'announcements') {
       setAnnouncementImages([]);
+      setSelectedAnnouncementFileNames([]);
       setAnnImageUploading(false);
     }
     return () => {
@@ -1380,9 +1382,9 @@ export default function BarangayAdminPages({
     when: announcement.event_when || '',
     hashtags: announcement.hashtags || '',
     imageUrl: announcement.image_urls?.[0] || announcement.image_url || '',
-    imageUrls: announcement.image_urls || (announcement.image_url ? [announcement.image_url] : []),
+    imageUrls: announcement.image_urls?.length ? announcement.image_urls : (announcement.image_url ? [announcement.image_url] : []),
     imagePath: announcement.image_path || '',
-    imagePaths: announcement.image_paths || announcement.image_urls || (announcement.image_path ? [announcement.image_path] : []),
+    imagePaths: announcement.image_paths?.length ? announcement.image_paths : announcement.image_urls?.length ? announcement.image_urls : (announcement.image_path ? [announcement.image_path] : []),
     author: formatOfficialName(
       announcement.author?.full_name || currentUser?.full_name || 'SK Official',
       announcement.author?.sex || currentUser?.sex,
@@ -1468,6 +1470,7 @@ export default function BarangayAdminPages({
         return;
       }
       setAnnouncementImages(previous => [...previous, ...uploadedImages]);
+      setSelectedAnnouncementFileNames(previous => [...previous, ...uploadedImages.map(image => image.file.name)]);
     } catch (error) {
       if (uploadedImages.length) {
         const { error: cleanupError } = await storage.remove(uploadedImages.map(image => image.path));
@@ -1495,14 +1498,15 @@ export default function BarangayAdminPages({
         setAnnouncementError(`The uploaded image could not be removed: ${error.message}`);
         return;
       }
+      const selectedFileIndex = announcementImages.slice(0, index).filter(item => item.file).length;
+      setSelectedAnnouncementFileNames(previous => previous.filter((_, fileIndex) => fileIndex !== selectedFileIndex));
     }
     setAnnouncementImages(previous => previous.filter((_, imageIndex) => imageIndex !== index));
   };
 
   const handlePublishAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!annTitle.trim() || !annWhat.trim() || !annWhere.trim() || !annWhen.trim()
-      || !annContent.trim() || !annHashtags.trim() || isSubmittingAnnouncement) return;
+    if (!annTitle.trim() || !annContent.trim() || !annHashtags.trim() || isSubmittingAnnouncement) return;
     setIsSubmittingAnnouncement(true);
     setAnnouncementError('');
     setAnnouncementSuccess('');
@@ -1510,9 +1514,9 @@ export default function BarangayAdminPages({
       const payload = {
         title: annTitle.trim(),
         content: annContent.trim(),
-        what: annWhat.trim(),
-        where: annWhere.trim(),
-        when: annWhen.trim(),
+        what: annWhat.trim() || null,
+        where: annWhere.trim() || null,
+        when: annWhen.trim() || null,
         hashtags: annHashtags.trim(),
         category: 'Notice' as const,
         status: editingAnnouncementId
@@ -1536,6 +1540,7 @@ export default function BarangayAdminPages({
       setAnnContent('');
       setAnnHashtags('');
       setAnnouncementImages([]);
+      setSelectedAnnouncementFileNames([]);
       setEditingAnnouncementId(null);
       if (!wasEditing && annPostToFb) {
         const facebookResult = await kabisigApi.publishAnnouncementToFacebook(result.data.id);
@@ -1571,6 +1576,7 @@ export default function BarangayAdminPages({
     setAnnHashtags(announcement.hashtags || '');
     const imagePaths = announcement.imagePaths || (announcement.imagePath ? [announcement.imagePath] : []);
     const imageUrls = announcement.imageUrls || (announcement.imageUrl ? [announcement.imageUrl] : []);
+    setSelectedAnnouncementFileNames([]);
     setAnnouncementImages(imagePaths.map((path, index) => ({
       file: null,
       path,
@@ -1590,6 +1596,7 @@ export default function BarangayAdminPages({
     setAnnContent('');
     setAnnHashtags('');
     setAnnouncementImages([]);
+    setSelectedAnnouncementFileNames([]);
     setAnnouncementError('');
   };
 
@@ -3833,16 +3840,16 @@ return (
                   </div>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>
-                      <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">What *</label>
-                      <input value={annWhat} onChange={e => setAnnWhat(e.target.value)} placeholder="What is happening?" className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5" required />
+                      <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">What</label>
+                      <input value={annWhat} onChange={e => setAnnWhat(e.target.value)} placeholder="What is happening?" className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5" />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">Where *</label>
-                      <input value={annWhere} onChange={e => setAnnWhere(e.target.value)} placeholder="Venue or location" className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5" required />
+                      <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">Where</label>
+                      <input value={annWhere} onChange={e => setAnnWhere(e.target.value)} placeholder="Venue or location" className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5" />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">When *</label>
-                      <input value={annWhen} onChange={e => setAnnWhen(e.target.value)} placeholder="Date and time" className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5" required />
+                      <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">When</label>
+                      <input value={annWhen} onChange={e => setAnnWhen(e.target.value)} placeholder="Date and time" className="w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5" />
                     </div>
                   </div>
                   <div>
@@ -3862,17 +3869,32 @@ return (
                   </div>
                   <div>
                     <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">Announcement Pubmat (JPG or PNG)</label>
-                    <input
-                      type="file"
-                      multiple
-                      accept=".jpg,.jpeg,.png,image/jpeg,image/png"
-                      onChange={event => {
-                        void handleAnnouncementImageSelected(event.currentTarget.files);
-                        event.currentTarget.value = '';
-                      }}
-                      disabled={annImageUploading || isSubmittingAnnouncement}
-                      className="block w-full rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs file:mr-3 file:rounded-md file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:text-[10px] file:font-bold file:text-[#091d64]"
-                    />
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className={`inline-flex cursor-pointer items-center rounded-md bg-blue-50 px-3 py-2 text-[10px] font-bold text-[#091d64] hover:bg-blue-100 ${annImageUploading || isSubmittingAnnouncement ? 'cursor-not-allowed opacity-50' : ''}`}>
+                        Choose Files
+                        <input
+                          type="file"
+                          multiple
+                          accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                          onChange={event => {
+                            void handleAnnouncementImageSelected(event.currentTarget.files);
+                            event.currentTarget.value = '';
+                          }}
+                          disabled={annImageUploading || isSubmittingAnnouncement}
+                          className="sr-only"
+                        />
+                      </label>
+                      <span
+                        className="max-w-full break-all text-[10px] font-medium text-slate-500"
+                        title={selectedAnnouncementFileNames.join(', ') || 'No file chosen'}
+                      >
+                        {selectedAnnouncementFileNames.length === 0
+                          ? 'No file chosen'
+                          : selectedAnnouncementFileNames.length === 1
+                            ? selectedAnnouncementFileNames[0]
+                            : `${selectedAnnouncementFileNames.length} files selected`}
+                      </span>
+                    </div>
                     {annImageUploading && (
                       <p role="status" className="mt-2 flex items-center gap-2 text-[10px] font-semibold text-blue-700">
                         <span className="h-3 w-3 animate-spin rounded-full border-2 border-blue-200 border-t-blue-700" />

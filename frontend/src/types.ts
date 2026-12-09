@@ -265,9 +265,9 @@ export interface AnnouncementRecord {
   id: string;
   title: string;
   content: string;
-  what?: string;
-  where?: string;
-  when?: string;
+  what?: string | null;
+  where?: string | null;
+  when?: string | null;
   hashtags?: string;
   imageUrl?: string;
   imageUrls?: string[];

@@ -3,9 +3,9 @@ import { BarangayTenant, ResolutionRecord, SystemAuditLog, YouthProfile } from '
 export interface AnnouncementPayload {
   title: string;
   content: string;
-  what: string;
-  where: string;
-  when: string;
+  what?: string | null;
+  where?: string | null;
+  when?: string | null;
   hashtags: string;
   category: 'Opportunity' | 'Notice' | 'Emergency' | 'Event';
   status: 'draft' | 'published';
