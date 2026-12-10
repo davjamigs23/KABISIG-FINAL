@@ -1013,11 +1013,31 @@ export default function BarangayAdminPages({
   };
 
   const uniqueYouthProfiles = Array.from(youthProfiles.reduce((profiles, profile) => {
-    const key = profile.userId || profile.id;
+    const normalizedName = String(profile.full_name || profile.name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const key = normalizedName || profile.userId || profile.id;
     const existing = profiles.get(key);
-    if (!existing || (isPendingYouthReview(profile) && !isPendingYouthReview(existing))) {
-      profiles.set(key, profile);
-    }
+    const completeness = (candidate: YouthProfile) => [
+      candidate.email,
+      candidate.birthdate,
+      candidate.sex,
+      candidate.address,
+      candidate.zone,
+      candidate.mobile,
+      candidate.educationalLevel,
+      candidate.employmentStatus,
+      candidate.youthSector,
+      candidate.guardianName,
+      candidate.guardianContact,
+    ].filter(value => String(value || '').trim()).length;
+    const isBetterRecord = !existing
+      || (isPendingYouthReview(profile) && !isPendingYouthReview(existing))
+      || (
+        isPendingYouthReview(profile) === isPendingYouthReview(existing)
+        && (completeness(profile) > completeness(existing)
+          || (completeness(profile) === completeness(existing)
+            && Date.parse(profile.dateRegistered || '') > Date.parse(existing.dateRegistered || '')))
+      );
+    if (isBetterRecord) profiles.set(key, profile);
     return profiles;
   }, new Map<string, YouthProfile>()).values());
   const pendingRegistrations = uniqueYouthProfiles.filter(profile => isPendingYouthReview(profile) && isMatchBarangay(profile));
@@ -1085,21 +1105,48 @@ export default function BarangayAdminPages({
     }
   };
 
-  // Beneficiary Distribution Audit — computes participation counts to prevent duplicate assistance
+  // Beneficiary Distribution Audit — count all registrations for outreach and financial programs for assistance review.
+  const youthProgramCounts = uniqueYouthProfiles.map(youth => {
+    const youthIds = new Set([youth.id, youth.userId].filter(Boolean).map(String));
+    const registeredProgramIds = new Set<string>();
+    const assistanceProgramIds = new Set<string>();
 
-  const benefitCategories = ['Education & Scholarship', 'Sports Development', 'Livelihood & Skills', 'Health & Nutrition'];
-  const youthProgramCounts = youthProfiles.map(y => {
-    const count = registrations.filter((r: any) => {
-      const rIds = [r.participantId, r.userId, r.user_id].filter(Boolean); const yIds = [y.id, y.userId].filter(Boolean); if (rIds.length === 0 || yIds.length === 0 || !rIds.some(function(rid: any) { return yIds.indexOf(rid) >= 0; }) || r.status === "Rejected") return false;
-      const prog = programs.find(p => p.id === r.programId);
-      return prog && benefitCategories.some(cat => prog.category?.toLowerCase().includes(cat.toLowerCase()));
-    }).length;
-    return { ...y, programCount: count };
+    registrations.forEach((registration: any) => {
+      const registrationStatus = String(registration.status || '').trim().toLowerCase();
+      if (registrationStatus === 'rejected' || registrationStatus === 'cancelled') return;
+
+      const registrationYouthIds = [registration.participantId, registration.participant_id, registration.userId, registration.user_id]
+        .filter(Boolean)
+        .map(String);
+      if (!registrationYouthIds.some(id => youthIds.has(id))) return;
+
+      const programId = String(registration.programId || registration.program_id || '');
+      if (!programId) return;
+      registeredProgramIds.add(programId);
+
+      const program = programs.find(item => String(item.id) === programId);
+      if (!program) return;
+      const category = String(program.category || '').trim().toLowerCase();
+      const offersAssistance = category.includes('education & scholarship')
+        || category.includes('financial assistance')
+        || Number(program.budgetAllocation || (program as Program & { budget_allocation?: number }).budget_allocation || 0) > 0;
+      if (offersAssistance) assistanceProgramIds.add(programId);
+    });
+
+    return {
+      ...youth,
+      programCount: registeredProgramIds.size,
+      assistanceProgramCount: assistanceProgramIds.size,
+    };
   });
-  const underservedYouth = youthProgramCounts.filter(y => y.programCount === 0 && y.status === "Approved");
+  const underservedYouth = youthProgramCounts.filter(y =>
+    y.programCount === 0
+    && ['approved', 'active'].includes(String(y.status || '').trim().toLowerCase())
+    && isMatchBarangay(y)
+  );
   const overBenefitedYouth = youthProgramCounts
-    .filter(y => y.programCount >= 3)
-    .sort((a, b) => b.programCount - a.programCount);
+    .filter(y => y.assistanceProgramCount >= 3)
+    .sort((a, b) => b.assistanceProgramCount - a.assistanceProgramCount);
 
   const localProfiles = youthProfiles.filter(p => isMatchBarangay(p));
   // ===== Fiscal Year Filtered Arrays (PATCH 205) =====
@@ -2645,12 +2692,12 @@ return (
                       {overBenefitedYouth.length} For Review
                     </span>
                   </div>
-                  <p className="text-[10px] text-slate-400 mb-3">Youth participating in 3 or more programs. Review to prevent duplicate resource allocation.</p>
+                  <p className="text-[10px] text-slate-400 mb-3">Youth participating in 3 or more financial assistance or benefits programs. Review to prevent duplicate resource allocation.</p>
                   <div className="space-y-1 max-h-48 overflow-y-auto">
                     {overBenefitedYouth.slice(0, 8).map(y => (
                       <div key={y.id} className="flex justify-between items-center text-xs py-1.5 border-b border-slate-50">
                         <span className="font-bold text-slate-700 truncate">{formatOfficialName({ ...y, full_name: y.full_name || y.name, role_id: 4 })}</span>
-                        <span className="text-[10px] font-extrabold text-rose-700 flex-shrink-0 ml-2">{y.programCount} programs</span>
+                        <span className="text-[10px] font-extrabold text-rose-700 flex-shrink-0 ml-2">{y.assistanceProgramCount} assistance programs</span>
                       </div>
                     ))}
                     {overBenefitedYouth.length === 0 && (
