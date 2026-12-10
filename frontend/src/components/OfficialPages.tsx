@@ -5247,7 +5247,8 @@ export default function OfficialPages({
                             ) : (
                               treasurerProgramsBudget.map((p, idx) => {
                                 const util = p.allocated > 0 ? ((p.actual / p.allocated) * 100).toFixed(1) : '0.0';
-                                const rem = Math.max(0, p.allocated - p.actual);
+                                const rem = p.allocated - p.actual;
+                                const isOverBudget = p.actual > p.allocated;
                                 return (
                                   <tr key={idx} className="hover:bg-slate-50">
                                     <td className="px-5 py-3 font-bold text-slate-800 whitespace-nowrap">{p.program}</td>
@@ -5256,7 +5257,11 @@ export default function OfficialPages({
                                     <td className="px-5 py-3 text-right font-mono text-slate-500 whitespace-nowrap">{'\u20B1'}{Number(rem || 0).toLocaleString()}</td>
                                     <td className={`whitespace-nowrap ${`px-5 py-3 text-right font-mono font-bold ${Number(util) > 0 ? 'text-emerald-600' : 'text-slate-400'}`}`}>{util}%</td>
                                     <td className="px-5 py-3 text-center whitespace-nowrap">
-                                      <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 font-extrabold text-[9px] rounded uppercase">Within Limit</span>
+                                      <span className={`px-2 py-0.5 font-extrabold text-[9px] rounded uppercase ${
+                                        isOverBudget ? 'bg-rose-100 text-rose-700' : 'bg-emerald-50 text-emerald-700'
+                                      }`}>
+                                        {isOverBudget ? 'Over Budget' : 'Within Limit'}
+                                      </span>
                                     </td>
                                   </tr>
                                 );
