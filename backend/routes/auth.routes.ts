@@ -379,7 +379,7 @@ router.post('/register-youth', async (req: Request, res: Response): Promise<void
   if (existingUser) {
     if (existingUser.status === 'rejected') {
       if (existingUser.tenant_id !== barangay.id) {
-        sendError(res, 'This email is already registered. Please sign in or use a different email address.', 409, {
+        sendError(res, 'Email already registered.', 400, {
           code: 'EMAIL_ALREADY_REGISTERED',
         });
         return;
@@ -409,7 +409,7 @@ router.post('/register-youth', async (req: Request, res: Response): Promise<void
       }
 
       if (!updatedUser) {
-        sendError(res, 'This email is already registered. Please sign in or use a different email address.', 409, {
+        sendError(res, 'Email already registered.', 400, {
           code: 'EMAIL_ALREADY_REGISTERED',
         });
         return;
@@ -497,10 +497,7 @@ router.post('/register-youth', async (req: Request, res: Response): Promise<void
       return;
     }
 
-    const statusMessage = existingUser.status === 'pending'
-      ? 'This email already has a pending registration. Please wait for approval or use the existing account.'
-      : 'This email is already registered. Please sign in or use a different email address.';
-    sendError(res, statusMessage, 409, {
+    sendError(res, 'Email already registered.', 400, {
       code: 'EMAIL_ALREADY_REGISTERED',
       status: existingUser.status,
     });
@@ -531,7 +528,7 @@ router.post('/register-youth', async (req: Request, res: Response): Promise<void
   }
 
   if (authData.user.identities && authData.user.identities.length === 0) {
-    sendError(res, 'This email address is already registered to an existing account. Please use a different email.', 409);
+    sendError(res, 'Email already registered.', 400, { code: 'EMAIL_ALREADY_REGISTERED' });
     return;
   }
 
@@ -565,12 +562,7 @@ router.post('/register-youth', async (req: Request, res: Response): Promise<void
     // Rollback auth account if public insert fails
     await supabaseAdmin.auth.admin.deleteUser(userId);
     if (userError.code === '23505' && userError.message.includes('users_email_key')) {
-      sendError(
-        res,
-        'This email is already registered. Please sign in or use a different email address.',
-        409,
-        { code: 'EMAIL_ALREADY_REGISTERED' }
-      );
+      sendError(res, 'Email already registered.', 400, { code: 'EMAIL_ALREADY_REGISTERED' });
       return;
     }
     sendError(res, `Failed to initialize user record: ${userError.message}`, 500);

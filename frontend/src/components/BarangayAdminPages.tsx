@@ -1012,8 +1012,16 @@ export default function BarangayAdminPages({
     return status !== 'rejected' && (status === 'pending' || verificationStatus === 'pending');
   };
 
-  const pendingRegistrations = youthProfiles.filter(profile => isPendingYouthReview(profile) && isMatchBarangay(profile));
-  const filteredProfiles = youthProfiles.filter(profile => {
+  const uniqueYouthProfiles = Array.from(youthProfiles.reduce((profiles, profile) => {
+    const key = profile.userId || profile.id;
+    const existing = profiles.get(key);
+    if (!existing || (isPendingYouthReview(profile) && !isPendingYouthReview(existing))) {
+      profiles.set(key, profile);
+    }
+    return profiles;
+  }, new Map<string, YouthProfile>()).values());
+  const pendingRegistrations = uniqueYouthProfiles.filter(profile => isPendingYouthReview(profile) && isMatchBarangay(profile));
+  const filteredProfiles = uniqueYouthProfiles.filter(profile => {
     const matchesBarangay = isMatchBarangay(profile);
     const matchesSearch = profile.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       profile.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
