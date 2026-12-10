@@ -1254,14 +1254,9 @@ export default function OfficialPages({
     return 0;
   };
   const getNetPayable = (expense: any) => {
-    const persistedNetAmount = expense.net_amount ?? expense.netAmount;
-    if (persistedNetAmount != null && Number.isFinite(Number(persistedNetAmount))) {
-      return Number(persistedNetAmount);
-    }
-    const taxType = String(expense.tax_type || expense.taxType || '').toUpperCase().replace(/-/g, '_');
     const grossAmount = Number(expense.gross_amount ?? expense.amount) || 0;
-    const vatAmount = taxType === 'VAT' ? grossAmount - grossAmount / 1.12 : 0;
-    return Number((grossAmount - vatAmount - getWithholdingTax(expense)).toFixed(2));
+    const taxAmount = Number(expense.tax_amount ?? expense.taxAmount) || 0;
+    return Number((grossAmount - taxAmount).toFixed(2));
   };
   const totalWithheld = filteredExpenses.reduce((sum: number, expense: any) => sum + getWithholdingTax(expense), 0);
   const totalNetPayable = filteredExpenses.reduce((sum: number, expense: any) => sum + getNetPayable(expense), 0);
@@ -5299,7 +5294,7 @@ export default function OfficialPages({
                         </div>
                         <div className="p-4 rounded-xl border border-emerald-100 bg-emerald-50/30 space-y-1">
                           <span className="text-[10px] font-bold text-emerald-700 uppercase">Net Payables Remitted</span>
-                          <h4 className="text-xl font-black text-emerald-700">{'\u20B1'}{Number(totalNetPayable || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</h4>
+                          <h4 className="text-xl font-black text-emerald-700">{'\u20B1'}{Number(totalNetPayable || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h4>
                           <p className="text-[10px] text-slate-500">Net disbursed to suppliers</p>
                         </div>
                       </div>
@@ -5329,7 +5324,7 @@ export default function OfficialPages({
                                 <td className="px-5 py-3.5 text-slate-600 font-semibold whitespace-nowrap">{exp.supplier}</td>
                                 <td className="px-5 py-3.5 text-center whitespace-nowrap"><span className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded text-[10px] font-black">{exp.taxType}</span></td>
                                 <td className="px-5 py-3.5 text-right font-mono text-rose-600 font-bold whitespace-nowrap">-{'\u20B1'}{Number(withholdingTax || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
-                                <td className="px-5 py-3.5 text-right font-mono text-[#091d64] font-black text-sm whitespace-nowrap">{'\u20B1'}{Number(getNetPayable(exp) || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
+                                <td className="px-5 py-3.5 text-right font-mono text-[#091d64] font-black text-sm whitespace-nowrap">{'\u20B1'}{Number(getNetPayable(exp) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                 <td className="px-5 py-3.5 font-mono text-[11px] text-slate-400 text-center whitespace-nowrap">{exp.dateLogged}</td>
                               </tr>
                               );
