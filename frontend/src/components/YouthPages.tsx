@@ -918,6 +918,7 @@ export default function YouthPages({
           ? saved.status
           : 'Pending',
         dateSubmitted: saved.created_at ? getPhilippineDateString(saved.created_at) : getPhilippineDateString(),
+        createdAt: saved.created_at || new Date().toISOString(),
         submittedBy: ((saved as any).is_anonymous ?? (saved as any).feedback?.is_anonymous) ? 'Anonymous' : currentYouth.name,
       };
       onSubmitFeedback(newFeed);

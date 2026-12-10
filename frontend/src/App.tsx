@@ -1163,6 +1163,7 @@ function AppContent() {
                 : f.status === 'spam' || f.status === 'pending_review' || f.status === 'flagged' ? f.status
                   : 'Pending',
           dateSubmitted: f.created_at ? getPhilippineDateString(f.created_at) : getPhilippineDateString(),
+          createdAt: f.created_at || undefined,
           submittedBy: f.is_anonymous ? 'Anonymous' : f.users?.full_name || 'Youth Constituent',
           response: f.response || '',
           residentProfile: f.users?.resident_profile ? {
@@ -1483,6 +1484,7 @@ function AppContent() {
         anonymous: false,
         status: 'Resolved',
         dateSubmitted: getPhilippineDateString(),
+        createdAt: new Date().toISOString(),
         submittedBy: matchedYouth.name,
         response: 'Review your residency information details and re-submit a validation inquiry.'
       };

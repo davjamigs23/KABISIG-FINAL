@@ -4763,14 +4763,11 @@ export default function OfficialPages({
                         return matchSearch && matchType && matchStatus;
                       })
                       .sort((a, b) => {
-                        const aPriority = String(a.status).toLowerCase() === 'pending_review'
-                          || getStoredFeedbackSentiment(a) === 'Negative';
-                        const bPriority = String(b.status).toLowerCase() === 'pending_review'
-                          || getStoredFeedbackSentiment(b) === 'Negative';
-                        if (aPriority !== bPriority) return aPriority ? -1 : 1;
-                        const aDate = Date.parse(a.dateSubmitted);
-                        const bDate = Date.parse(b.dateSubmitted);
-                        return (Number.isNaN(bDate) ? 0 : bDate) - (Number.isNaN(aDate) ? 0 : aDate);
+                        const aDate = Date.parse(a.createdAt || '');
+                        const bDate = Date.parse(b.createdAt || '');
+                        if (Number.isNaN(aDate)) return Number.isNaN(bDate) ? 0 : 1;
+                        if (Number.isNaN(bDate)) return -1;
+                        return bDate - aDate;
                       })
                       .map(fb => {
                         const isPriorityFeedback = String(fb.status).toLowerCase() === 'pending_review'

@@ -230,6 +230,7 @@ export interface FeedbackRecord {
     email?: string;
   };
   dateSubmitted: string;
+  createdAt?: string;
   submittedBy?: string; // name (or anonymous)
 }
 
