@@ -2,7 +2,7 @@ import { ShieldAlert } from 'lucide-react';
 import React, { useState, useEffect, useRef } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { formatBirthdate, getPhilippineDateString } from '../lib/dateUtils';
-import { YOUTH_SECTOR_OPTIONS } from '../lib/youthSectorOptions';
+import { getYouthSectorDisplay, YOUTH_SECTOR_OPTIONS } from '../lib/youthSectorOptions';
 import { 
   User, 
   Users,
@@ -1908,7 +1908,13 @@ export default function YouthPages({
                         {/* 16. Youth Sector */}
                         <tr className="hover:bg-slate-50/50">
                           <td className="py-2.5 px-4 font-bold text-slate-900">16. Youth Sector</td>
-                          <td className="py-2.5 px-4 font-bold text-slate-900">{youth.youthSector || 'Not specified'}</td>
+                          <td className="py-2.5 px-4 font-bold text-slate-900">
+                            {getYouthSectorDisplay(
+                              youth.youthSector ?? (youth as YouthProfile & { youth_sector?: string }).youth_sector,
+                              youth.employmentStatus || youth.employment
+                                || (youth as YouthProfile & { employment_status?: string }).employment_status
+                            )}
+                          </td>
                         </tr>
                         {/* 17. Parent/Guardian Information */}
                         <tr className="hover:bg-slate-50/50">

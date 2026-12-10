@@ -1,6 +1,6 @@
 
 import { formatCurrencyInput } from '../lib/utils';
-import { YOUTH_SECTOR_OPTIONS } from '../lib/youthSectorOptions';
+import { getYouthSectorDisplay, YOUTH_SECTOR_OPTIONS } from '../lib/youthSectorOptions';
 import ProfileSettings from './ProfileSettings';
 import { useRef, useState, useEffect, useMemo, useCallback, type FormEvent } from 'react';
 import { composeFullName, getAvatarInitial, splitFullName } from '../lib/name';
@@ -3745,7 +3745,13 @@ export default function OfficialPages({
                                   <div className="min-w-0">
                                     <p className="font-bold text-slate-800 truncate">{formatOfficialName({ ...item.profile, full_name: item.profile.full_name || item.profile.name, role_id: 4 })}</p>
                                     <p className="text-[10px] text-slate-500 truncate">
-                                      {item.profile.youthSector || item.profile.employmentStatus || 'Youth'} - Score {item.score}
+                                      {getYouthSectorDisplay(
+                                        item.profile.youthSector
+                                          ?? (item.profile as YouthProfile & { youth_sector?: string }).youth_sector,
+                                        item.profile.employmentStatus
+                                          || item.profile.employment
+                                          || (item.profile as YouthProfile & { employment_status?: string }).employment_status
+                                      )} - Score {item.score}
                                     </p>
                                     {item.recommendedOutreach[0] && (
                                       <p className="text-[10px] text-slate-400 truncate italic">{item.recommendedOutreach[0]}</p>

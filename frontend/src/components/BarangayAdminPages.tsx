@@ -101,6 +101,7 @@ import { openPrintableReport } from '../lib/reportGenerator';
 import PopupDialog, { PopupMessage } from './PopupDialog';
 import { useTenantFinancialRealtime } from '../hooks/useTenantFinancialRealtime';
 import AuditLogAccordion from './AuditLogAccordion';
+import { getYouthSectorDisplay } from '../lib/youthSectorOptions';
 
 // Distinct calendar colors per program — deterministic hash so colors are consistent across reloads
 const CALENDAR_COLORS: string[] = [
@@ -671,7 +672,13 @@ export default function BarangayAdminPages({
                 ? 'Not Scholar'
                 : ''
           );
-          addCount('Youth Sector', youth.youthSector || (youth as any).youth_sector || '');
+          addCount(
+            'Youth Sector',
+            getYouthSectorDisplay(
+              youth.youthSector ?? (youth as YouthProfile & { youth_sector?: string }).youth_sector,
+              youth.employmentStatus || youth.employment || (youth as YouthProfile & { employment_status?: string }).employment_status
+            )
+          );
         });
         records = Array.from(counts.entries()).map(([category, groups]) => [
           category,
@@ -4283,7 +4290,13 @@ return (
                 </div>
                 <div>
                   <span className="text-slate-400 block mb-0.5 text-[10px] uppercase tracking-wider">Youth sector</span>
-                  <span className="text-slate-800 block">{inspectProfile.youthSector || 'Not provided'}</span>
+                  <span className="text-slate-800 block">
+                    {getYouthSectorDisplay(
+                      inspectProfile.youthSector ?? (inspectProfile as YouthProfile & { youth_sector?: string }).youth_sector,
+                      inspectProfile.employmentStatus || inspectProfile.employment
+                        || (inspectProfile as YouthProfile & { employment_status?: string }).employment_status
+                    )}
+                  </span>
                 </div>
                 <div>
                   <span className="text-slate-400 block mb-0.5 text-[10px] uppercase tracking-wider">Guardian</span>
