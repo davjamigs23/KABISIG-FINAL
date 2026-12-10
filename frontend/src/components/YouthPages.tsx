@@ -839,23 +839,16 @@ export default function YouthPages({
     if (expandedBudget === programKey) { setExpandedBudget(null); return; }
     setExpandedBudget(programKey);
     if (budgetCache[programKey]) return;
-    const barangayName = tenants?.find(tenant => tenant.id === program.barangayId)?.name
-      || (currentTenant && currentTenant.id === program.barangayId ? currentTenant.name : '');
-    if (!program.publicStartDate || !program.publicEndDate || !barangayName) {
+    if (!program.id) {
       setPopupMsg({
         title: 'Budget Details Unavailable',
-        text: 'The public reference details for this program are incomplete.',
+        text: 'The public reference for this program is unavailable.',
         type: 'error',
       });
       return;
     }
     try {
-      const data = await kabisigApi.getPublicProgramBudget({
-        title: program.title,
-        start_date: program.publicStartDate,
-        end_date: program.publicEndDate,
-        barangay_name: barangayName,
-      });
+      const data = await kabisigApi.getPublicProgramBudget(program.id);
       if (data) setBudgetCache(prev => ({ ...prev, [programKey]: data }));
     } catch (error) {
       setPopupMsg({

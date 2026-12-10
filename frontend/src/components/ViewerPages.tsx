@@ -210,8 +210,7 @@ export default function ViewerPages({
     return () => { isMounted = false; };
   }, [activeMenu, transparencySubTab, publicOfficials]);
 
-  const getPublicProgramKey = (program: Program) =>
-    `${program.barangayName || ''}|${program.title}|${program.publicStartDate || program.startDate}|${program.publicEndDate || program.endDate}`;
+  const getPublicProgramKey = (program: Program) => program.id;
 
   const toggleBudget = async (program: Program) => {
     const programKey = getPublicProgramKey(program);
@@ -219,12 +218,7 @@ export default function ViewerPages({
     setExpandedBudget(programKey);
     if (budgetCache[programKey]) return;
     try {
-      const data = await kabisigApi.getPublicProgramBudget({
-        title: program.title,
-        start_date: program.publicStartDate || program.startDate,
-        end_date: program.publicEndDate || program.endDate,
-        barangay_name: program.barangayName || '',
-      });
+      const data = await kabisigApi.getPublicProgramBudget(program.id);
       if (data) setBudgetCache(prev => ({ ...prev, [programKey]: data }));
     } catch (error) {
       setPopupMsg({

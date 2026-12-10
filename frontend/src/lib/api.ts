@@ -428,19 +428,11 @@ class KabisigApiClient {
     return [];
   }
 
-  async getPublicProgramBudget(program: {
-    title: string;
-    start_date: string;
-    end_date: string;
-    barangay_name: string;
-  }): Promise<any | null> {
-    const params = new URLSearchParams({
-      title: program.title,
-      start_date: program.start_date,
-      end_date: program.end_date,
-      barangay_name: program.barangay_name,
-    });
-    const res = await this.request<any>(`/public/programs/budget?${params.toString()}`, { method: 'GET' });
+  async getPublicProgramBudget(programId: string): Promise<any | null> {
+    const res = await this.request<any>(
+      `/public/programs/${encodeURIComponent(programId)}/budget`,
+      { method: 'GET' }
+    );
     if (!res.success) {
       throw new Error(res.message || 'Public program budget could not be loaded.');
     }

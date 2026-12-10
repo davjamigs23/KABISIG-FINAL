@@ -351,7 +351,7 @@ router.get('/demographics', async (_req: Request, res: Response): Promise<void> 
 router.get('/programs', async (_req: Request, res: Response): Promise<void> => {
   const { data, error } = await supabaseAdmin
     .from('program')
-    .select('title, description, category, location, start_date, end_date, total_slots, budget_allocation, aip_reference, image_url, status, barangay(name)')
+    .select('id, title, description, category, location, start_date, end_date, total_slots, budget_allocation, aip_reference, image_url, status, barangay(name)')
     .in('status', [...PUBLIC_PROGRAM_STATUSES])
     .order('created_at', { ascending: false })
     .limit(10);
@@ -370,6 +370,7 @@ router.get('/programs', async (_req: Request, res: Response): Promise<void> => {
       : imageUrl;
     const barangay = Array.isArray(program.barangay) ? program.barangay[0] : program.barangay;
     return {
+      id: program.id,
       title: program.title,
       description: program.description,
       category: program.category,
@@ -466,42 +467,25 @@ router.get('/officials', async (_req: Request, res: Response): Promise<void> => 
   sendSuccess(res, Array.from(groupedOfficials.values()), 'Public officials roster retrieved.');
 });
 
-// GET /api/public/programs/budget - itemized public budget breakdown
-router.get('/programs/budget', async (req: Request, res: Response): Promise<void> => {
-  const title = typeof req.query.title === 'string' ? req.query.title.trim() : '';
-  const startDate = typeof req.query.start_date === 'string' ? req.query.start_date.trim() : '';
-  const endDate = typeof req.query.end_date === 'string' ? req.query.end_date.trim() : '';
-  const barangayName = typeof req.query.barangay_name === 'string' ? req.query.barangay_name.trim() : '';
-  if (!title || !startDate || !endDate || !barangayName) {
-    sendError(res, 'Program title, start date, end date, and Barangay name are required.', 400);
+// GET /api/public/programs/:id/budget - itemized public budget breakdown
+router.get('/programs/:id/budget', async (req: Request, res: Response): Promise<void> => {
+  const programId = String(req.params.id || '').trim();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(programId)) {
+    sendError(res, 'A valid program ID is required.', 400);
     return;
   }
 
-  const { data: candidates, error: pErr } = await supabaseAdmin
+  const { data: program, error: pErr } = await supabaseAdmin
     .from('program')
     .select('id, title, tenant_id, budget_allocation, start_date, end_date, status, barangay(name)')
-    .eq('title', title)
-    .eq('start_date', startDate)
-    .eq('end_date', endDate)
-    .in('status', [...PUBLIC_PROGRAM_STATUSES]);
+    .eq('id', programId)
+    .in('status', [...PUBLIC_PROGRAM_STATUSES])
+    .maybeSingle();
 
   if (pErr) {
     sendError(res, `Failed to load public program budget: ${pErr.message}`, 500);
     return;
   }
-  const matchingPrograms = (candidates || []).filter((candidate: any) => {
-    const barangay = Array.isArray(candidate.barangay) ? candidate.barangay[0] : candidate.barangay;
-    return String(barangay?.name || '').toLowerCase() === barangayName.toLowerCase();
-  });
-  if (matchingPrograms.length === 0) {
-    sendError(res, 'Program not found.', 404);
-    return;
-  }
-  if (matchingPrograms.length > 1) {
-    sendError(res, 'The public program reference is ambiguous.', 409);
-    return;
-  }
-  const program = matchingPrograms[0];
   if (!program) {
     sendError(res, 'Program not found.', 404);
     return;
@@ -531,6 +515,7 @@ router.get('/programs/budget', async (req: Request, res: Response): Promise<void
     res,
     {
       program: {
+        id: program.id,
         title: program.title,
         barangay: (program as any).barangay?.name || null,
         start_date: program.start_date,

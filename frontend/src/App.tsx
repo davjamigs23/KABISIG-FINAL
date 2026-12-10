@@ -834,8 +834,8 @@ function AppContent() {
       const refreshPublicPrograms = () => {
         kabisigApi.getPublicPrograms().then(rows => {
           if (!isMounted) return;
-          setPrograms(rows.map((p: any, index: number): Program => ({
-            id: `public-program-${index}`,
+          setPrograms(rows.map((p: any): Program => ({
+            id: p.id,
             title: p.title,
             imageUrl: p.image_url || p.imageUrl || '',
             description: p.description || '',
