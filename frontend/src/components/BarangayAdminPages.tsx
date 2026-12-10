@@ -1012,30 +1012,31 @@ export default function BarangayAdminPages({
     return status !== 'rejected' && (status === 'pending' || verificationStatus === 'pending');
   };
 
+  const getProfileStatusPriority = (profile: YouthProfile) => {
+    const status = String(profile.status || '').trim().toLowerCase();
+    if (status === 'approved' || status === 'active') return 2;
+    if (status === 'pending') return 1;
+    return 0;
+  };
+  const getProfileUpdatedAt = (profile: YouthProfile) => {
+    const rawTimestamp = profile.updatedAt
+      || (profile as YouthProfile & { updated_at?: string }).updated_at
+      || profile.dateRegistered;
+    const timestamp = Date.parse(rawTimestamp || '');
+    return Number.isNaN(timestamp) ? 0 : timestamp;
+  };
   const uniqueYouthProfiles = Array.from(youthProfiles.reduce((profiles, profile) => {
-    const normalizedName = String(profile.full_name || profile.name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const normalizedName = String(profile.full_name || profile.name || '')
+      .toLowerCase()
+      .trim()
+      .replace(/\s+/g, ' ');
     const key = normalizedName || profile.userId || profile.id;
     const existing = profiles.get(key);
-    const completeness = (candidate: YouthProfile) => [
-      candidate.email,
-      candidate.birthdate,
-      candidate.sex,
-      candidate.address,
-      candidate.zone,
-      candidate.mobile,
-      candidate.educationalLevel,
-      candidate.employmentStatus,
-      candidate.youthSector,
-      candidate.guardianName,
-      candidate.guardianContact,
-    ].filter(value => String(value || '').trim()).length;
     const isBetterRecord = !existing
-      || (isPendingYouthReview(profile) && !isPendingYouthReview(existing))
+      || getProfileStatusPriority(profile) > getProfileStatusPriority(existing)
       || (
-        isPendingYouthReview(profile) === isPendingYouthReview(existing)
-        && (completeness(profile) > completeness(existing)
-          || (completeness(profile) === completeness(existing)
-            && Date.parse(profile.dateRegistered || '') > Date.parse(existing.dateRegistered || '')))
+        getProfileStatusPriority(profile) === getProfileStatusPriority(existing)
+        && getProfileUpdatedAt(profile) > getProfileUpdatedAt(existing)
       );
     if (isBetterRecord) profiles.set(key, profile);
     return profiles;

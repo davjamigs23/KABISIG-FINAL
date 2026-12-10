@@ -1070,6 +1070,7 @@ router.get(
           suspension_reason: (u as any).suspension_reason || null,
           barangayId: u.tenant_id || meta.barangayId || '',
           dateRegistered: u.created_at?.split('T')[0] || meta.dateRegistered || '',
+          updatedAt: u.updated_at || resident.updated_at || undefined,
           registeredRole,
         };
       })

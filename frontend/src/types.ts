@@ -99,6 +99,7 @@ export interface YouthProfile {
     suspension_reason?: string;
   rejectionReason?: string;
   dateRegistered: string;
+  updatedAt?: string;
   registeredRole?: UserRole;
   barangayId?: string;
   approvedBy?: string;
