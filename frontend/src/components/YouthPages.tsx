@@ -2098,35 +2098,56 @@ export default function YouthPages({
                           </button>
                           {expandedBudget === p.id && budgetCache[p.id] && (
                             <div className="mt-3 bg-slate-50 rounded-lg border border-slate-200 p-3 space-y-2 text-[10px]">
-                              <table className="w-full">
-                                <tbody>
-                                  {budgetCache[p.id].expenses.map((e: any, expenseIndex: number) => (
-                                    <tr key={`${e.title}-${e.expense_date}-${expenseIndex}`} className="border-b border-slate-100 last:border-0">
-                                      <td className="py-1 text-slate-700 font-medium">{e.title}</td>
-                                      <td className="py-1 text-right font-mono text-slate-800">{'\u20B1'}{Number(e.gross_amount).toLocaleString()}</td>
-                                      <td className="py-1 pl-2 text-right text-[9px] uppercase font-bold">
-                                        <span className="text-slate-900">Approved</span>
-                                      </td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
+                              {Array.isArray(budgetCache[p.id].expenses) && budgetCache[p.id].expenses.length > 0 ? (
+                                <div className="w-full overflow-x-auto">
+                                  <table className="w-full min-w-[520px] text-left">
+                                    <thead className="text-[9px] uppercase tracking-wide text-slate-500">
+                                      <tr>
+                                        <th className="py-2 pr-3">Item / Description</th>
+                                        <th className="py-2 px-2 text-right">Gross Amount</th>
+                                        <th className="py-2 px-2 text-right">Tax Withheld</th>
+                                        <th className="py-2 pl-2 text-right">Net Amount</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {budgetCache[p.id].expenses.map((e: any, expenseIndex: number) => (
+                                        <tr key={`${e.title}-${e.expense_date}-${expenseIndex}`} className="border-t border-slate-200">
+                                          <td className="py-2 pr-3 text-slate-700 font-medium">
+                                            <span>{e.title || 'Expense'}</span>
+                                            {e.expense_date && <span className="block text-[9px] text-slate-400">{e.expense_date}</span>}
+                                          </td>
+                                          <td className="py-2 px-2 text-right font-mono text-slate-800">{'\u20B1'}{Number(e.gross_amount || 0).toLocaleString()}</td>
+                                          <td className="py-2 px-2 text-right font-mono text-slate-600">
+                                            {'\u20B1'}{Number(e.tax_amount || 0).toLocaleString()}
+                                            {e.tax_type && <span className="block text-[8px] uppercase text-slate-400">{String(e.tax_type).replace('_', '-')}</span>}
+                                          </td>
+                                          <td className="py-2 pl-2 text-right font-mono font-semibold text-slate-800">{'\u20B1'}{Number(e.net_amount || 0).toLocaleString()}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              ) : (
+                                <p className="py-3 text-center text-slate-500">
+                                  No itemized expenses have been logged for this program yet.
+                                </p>
+                              )}
                               <div className="pt-2 border-t border-slate-200 space-y-1">
                                 <div className="flex justify-between font-semibold text-slate-700">
                                   <span>Total Allocation</span>
-                                  <span className="font-mono">{'\u20B1'}{Number(budgetCache[p.id].summary.total_allocated).toLocaleString()}</span>
+                                  <span className="font-mono">{'\u20B1'}{Number(budgetCache[p.id].summary?.total_allocated || 0).toLocaleString()}</span>
                                 </div>
                                 <div className="flex justify-between font-semibold text-slate-700">
                                   <span>Total Spent</span>
-                                  <span className="font-mono text-rose-600">{'\u20B1'}{Number(budgetCache[p.id].summary.total_spent).toLocaleString()}</span>
+                                  <span className="font-mono text-rose-600">{'\u20B1'}{Number(budgetCache[p.id].summary?.total_spent || 0).toLocaleString()}</span>
                                 </div>
                                 <div className="flex justify-between font-semibold text-slate-700">
                                   <span>Remaining</span>
-                                  <span className="font-mono text-slate-900">{'\u20B1'}{Number(budgetCache[p.id].summary.remaining_balance).toLocaleString()}</span>
+                                  <span className="font-mono text-slate-900">{'\u20B1'}{Number(budgetCache[p.id].summary?.remaining_balance || 0).toLocaleString()}</span>
                                 </div>
                                 <div className="flex justify-between font-bold text-[#091d64] pt-1 border-t border-slate-200">
                                   <span>Utilization</span>
-                                  <span>{budgetCache[p.id].summary.utilization_rate}%</span>
+                                  <span>{Number(budgetCache[p.id].summary?.utilization_rate || 0)}%</span>
                                 </div>
                               </div>
                             </div>

@@ -509,7 +509,7 @@ router.get('/programs/budget', async (req: Request, res: Response): Promise<void
 
   const { data: expenses, error: eErr } = await supabaseAdmin
     .from('expense')
-    .select('title, gross_amount, status, expense_date, budget:budget_id(category)')
+    .select('title, gross_amount, tax_type, tax_amount, net_amount, expense_date')
     .eq('program_id', program.id)
     .eq('tenant_id', program.tenant_id)
     .eq('status', 'approved')
@@ -520,10 +520,9 @@ router.get('/programs/budget', async (req: Request, res: Response): Promise<void
     return;
   }
 
-  const list = (expenses || []) as Array<{ gross_amount: number | string; status: string }>;
+  const list = (expenses || []) as Array<{ gross_amount: number | string }>;
   const allocated = Number(program.budget_allocation) || 0;
   const spent = list
-    .filter((e) => e.status === 'approved')
     .reduce((acc, e) => acc + (Number(e.gross_amount) || 0), 0);
   const remaining = Math.max(allocated - spent, 0);
   const utilization = allocated > 0 ? (spent / allocated) * 100 : 0;
@@ -544,16 +543,14 @@ router.get('/programs/budget', async (req: Request, res: Response): Promise<void
         remaining_balance: remaining,
         utilization_rate: Number(utilization.toFixed(1)),
       },
-      expenses: (expenses || []).map((expense: any) => {
-        const expenseBudget = Array.isArray(expense.budget) ? expense.budget[0] : expense.budget;
-        return {
-          title: expense.title,
-          category: expenseBudget?.category || 'Program expense',
-          gross_amount: expense.gross_amount,
-          status: expense.status,
-          expense_date: expense.expense_date,
-        };
-      }),
+      expenses: (expenses || []).map((expense) => ({
+        title: expense.title,
+        gross_amount: expense.gross_amount,
+        tax_type: expense.tax_type,
+        tax_amount: expense.tax_amount,
+        net_amount: expense.net_amount,
+        expense_date: expense.expense_date,
+      })),
     },
     'Program budget breakdown retrieved.'
   );
