@@ -1025,6 +1025,16 @@ export default function BarangayAdminPages({
         : profile.status === filterStatus;
     return matchesBarangay && matchesSearch && matchesStatus;
   });
+  const hasPendingApprovalStatus = (profile: YouthProfile) => {
+    const status = String(profile.status || '').trim().toLowerCase();
+    const verificationStatus = String(
+      profile.verificationStatus || (profile as YouthProfile & { verification_status?: string }).verification_status || ''
+    ).trim().toLowerCase();
+    return status === 'pending' || verificationStatus === 'pending';
+  };
+  const sortedProfiles = [...filteredProfiles].sort(
+    (a, b) => Number(hasPendingApprovalStatus(b)) - Number(hasPendingApprovalStatus(a))
+  );
   const selectableYouthProfiles = filteredProfiles.filter(profile =>
     isPendingYouthReview(profile) && Boolean(profile.userId)
   );
@@ -2708,7 +2718,7 @@ return (
                         <th className="px-2 py-3 text-center break-words">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 font-medium text-slate-700">{!youthProfilesLoading && !youthProfilesError && filteredProfiles.map(p => (
+                    <tbody className="divide-y divide-slate-100 font-medium text-slate-700">{!youthProfilesLoading && !youthProfilesError && sortedProfiles.map(p => (
                         <tr key={p.id} className="hover:bg-slate-50/50">
                           <td className="px-2 py-3 text-center align-top">
                             <input
