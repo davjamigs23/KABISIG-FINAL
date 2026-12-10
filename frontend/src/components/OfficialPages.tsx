@@ -1192,6 +1192,8 @@ export default function OfficialPages({
     return new Date(dateStr).getFullYear() === Number(treasurerBudgetYear);
   });
   const ledgerGroups = (() => {
+    const isGeneralFund = (value: unknown) =>
+      String(value || '').trim().toLowerCase() === 'general youth development fund';
     const groups = new Map<string, { title: string; allocated: number; budgets: Set<string>; expenses: ExpenseRecord[] }>();
     const getGroup = (key: string, title: string) => {
       let group = groups.get(key);
@@ -1203,10 +1205,12 @@ export default function OfficialPages({
     };
 
     budgetOptions.forEach((budget: any) => {
+      if (isGeneralFund(budget.category)) return;
       const programId = budget.program_id || budget.programId;
       const program = programs.find(item => String(item.id) === String(programId || ''))
         || programs.find(item => item.title.trim().toLowerCase() === String(budget.category || '').trim().toLowerCase());
       const title = program?.title || String(budget.category || 'Unassigned Program');
+      if (isGeneralFund(title)) return;
       const group = getGroup(String(programId || budget.id || title), title);
       if (!group.budgets.has(String(budget.id))) {
         group.budgets.add(String(budget.id));
@@ -1218,12 +1222,14 @@ export default function OfficialPages({
       const programId = expense.programId || expense.program_id;
       const budgetId = expense.budgetId || expense.budget_id;
       const budget = budgetOptions.find((item: any) => String(item.id) === String(budgetId || ''));
+      if (isGeneralFund(budget?.category)) return;
       const joinedProgram = Array.isArray(expense.program) ? expense.program[0] : expense.program;
       const title = programs.find(program => String(program.id) === String(programId || ''))?.title
         || joinedProgram?.title
         || budget?.category
         || expense.programTitle
         || 'Unassigned Program';
+      if (isGeneralFund(title)) return;
       const matchingBudget = budget || budgetOptions.find((item: any) => {
         const linkedProgramId = item.program_id || item.programId;
         return (programId && String(linkedProgramId) === String(programId))
@@ -1293,8 +1299,11 @@ export default function OfficialPages({
     0
   );
   const treasurerActiveFiscalYear = Number(currentTenant?.active_fiscal_year || new Date().getFullYear());
+  const generalFundBudget = budgetOptions.find((budget: any) =>
+    String(budget.category || '').trim().toLowerCase() === 'general youth development fund'
+  );
   const totalBarangayBudget = Number(treasurerBudgetYear) === treasurerActiveFiscalYear
-    ? Number(currentTenant?.allocated_budget ?? 0)
+    ? Number(generalFundBudget?.allocated_amount ?? currentTenant?.allocated_budget ?? 0)
     : 0;
   const hasTotalSkBudget = Number.isFinite(totalBarangayBudget)
     && totalBarangayBudget > 0
